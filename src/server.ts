@@ -1528,10 +1528,14 @@ app.post("/api/revisoes/gerar", async (req, res) => {
 
   revisoesEmProcessamento.add(lockKey);
   try {
-    if (modo === "simulado") {
+    if (modo === "simulado" || cfg.modoSimulacaoPadrao) {
       const extracted = loadSimulatedExtraction(caminho);
       const atualizado = {
         ...extracted,
+        repo: repo || extracted.repo,
+        branch: branch || extracted.branch,
+        caminho: caminho || extracted.caminho,
+        sha: sha || extracted.sha,
         disciplina: disciplina || extracted.disciplina,
         tema: tema || extracted.tema,
       };
