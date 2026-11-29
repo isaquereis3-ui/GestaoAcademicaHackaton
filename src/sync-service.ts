@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { NormalizedAnalise } from "./server";
 import { parseRevisaoFilename, readCachedExtraction, SUPPORTED_MEDIA_MIMES, type RevisaoCatalogItem } from "./revisoes";
@@ -52,7 +53,9 @@ export interface SnapshotDiff {
   unchanged: SyncFileSnapshot[];
 }
 
-const STATE_FILE = path.resolve(__dirname, "../saida/sync-state.json");
+const STATE_FILE = process.env.VERCEL
+  ? path.join(os.tmpdir(), "gestao-academica-pucpr", "sync-state.json")
+  : path.resolve(__dirname, "../saida/sync-state.json");
 
 export function computeSnapshotDiff(
   previous: Record<string, SyncFileSnapshot>,

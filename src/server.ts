@@ -1141,7 +1141,18 @@ export async function executarSincronizacaoBackground(): Promise<SyncState> {
   return syncState;
 }
 
-app.get("/api/dados-sincronizados", (_req, res) => {
+app.get("/api/dados-sincronizados", async (_req, res) => {
+  const needsInitialSync = syncState.planos.length === 0 && !syncState.lastSyncAt;
+  const isStale = syncState.nextSyncAt ? Date.now() >= new Date(syncState.nextSyncAt).getTime() : false;
+  if (needsInitialSync) {
+    try {
+      await executarSincronizacaoBackground();
+    } catch {
+      // erro já registrado em syncState.lastError
+    }
+  } else if (isStale && !syncRunning) {
+    void executarSincronizacaoBackground();
+  }
   res.json({
     status: syncState.status,
     repositorios: syncState.repositorios,
@@ -1734,3 +1745,5 @@ if (require.main === module) {
     }, SYNC_INTERVAL_MINUTES * 60 * 1000);
   });
 }
+
+export default app;

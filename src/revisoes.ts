@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { ThinkingLevel } from "@google/genai";
 import { gerarTexto } from "./ia";
@@ -190,7 +191,9 @@ export interface StudyPlanPayload {
   etapas: PlanoEtapa[];
 }
 
-const CACHE_DIR = path.resolve(__dirname, "../saida/revisoes-cache");
+const CACHE_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), "gestao-academica-pucpr", "revisoes-cache")
+  : path.resolve(__dirname, "../saida/revisoes-cache");
 const SIM_DIR = path.resolve(__dirname, "../data/revisoes-simulado");
 
 function ensureCacheDir(): void {
