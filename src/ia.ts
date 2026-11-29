@@ -1,6 +1,15 @@
 import "dotenv/config";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { GoogleGenAI, type GenerateContentConfig } from "@google/genai";
 import { GoogleAuth } from "google-auth-library";
+
+if (!process.env.GOOGLE_APPLICATION_CREDENTIALS && process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON) {
+  const tmpCredPath = path.join(os.tmpdir(), "gcp-adc.json");
+  fs.writeFileSync(tmpCredPath, process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON, { encoding: "utf8", mode: 0o600 });
+  process.env.GOOGLE_APPLICATION_CREDENTIALS = tmpCredPath;
+}
 
 export const MODELOS = { texto: "gemini-3.8-flash", transcricao: "gemini-3.5-transcribe", imagem: "gemini-3.1-flash-image" } as const;
 const auth = new GoogleAuth({scopes:["https://www.googleapis.com/auth/cloud-platform","https://www.googleapis.com/auth/userinfo.email"]});
