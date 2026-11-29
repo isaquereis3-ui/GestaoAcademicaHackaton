@@ -1462,16 +1462,12 @@ app.get("/api/revisoes", async (req, res) => {
 });
 
 app.get("/api/revisoes/media", async (req, res) => {
-  const modo = String(req.query.modo || "real").toLowerCase();
   const caminho = typeof req.query.caminho === "string" ? req.query.caminho : "";
   if (!caminho) return res.status(400).json({ detail: "Caminho do arquivo não informado." });
 
-  if (modo === "simulado") {
-    return res.status(404).json({ detail: "Modo simulação local: reprodução de vídeo demonstrativa sem arquivo binário." });
-  }
-
   const cfg = getRevisoesConfig();
-  const repo = typeof req.query.repo === "string" && req.query.repo.trim() ? req.query.repo.trim() : cfg.repo;
+  const repoParam = typeof req.query.repo === "string" && req.query.repo.trim() ? req.query.repo.trim() : "";
+  const repo = repoParam && repoParam !== "simulado/local" ? repoParam : cfg.repo;
   const branch = typeof req.query.branch === "string" && req.query.branch.trim() ? req.query.branch.trim() : cfg.branch;
   const encodedPath = caminho.split("/").map(encodeURIComponent).join("/");
   const rawUrl = `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${encodedPath}`;
@@ -1487,9 +1483,16 @@ app.get("/api/revisoes/media", async (req, res) => {
     }
 
     res.status(upstream.status);
+    const ext = path.extname(caminho).toLowerCase();
+    const inferredMime =
+      ext === ".mp4" ? "video/mp4" : ext === ".m4a" ? "audio/mp4" : ext === ".mp3" ? "audio/mpeg" : ext === ".wav" ? "audio/wav" : ext === ".ogg" ? "audio/ogg" : null;
     for (const h of ["content-type", "content-length", "content-range", "accept-ranges"]) {
       const val = upstream.headers.get(h);
-      if (val) res.setHeader(h, val);
+      if (h === "content-type" && inferredMime && (!val || val.includes("octet-stream"))) {
+        res.setHeader(h, inferredMime);
+      } else if (val) {
+        res.setHeader(h, val);
+      }
     }
     const buf = Buffer.from(await upstream.arrayBuffer());
     return res.send(buf);

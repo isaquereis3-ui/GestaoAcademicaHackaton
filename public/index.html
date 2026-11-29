@@ -55,7 +55,7 @@
       font-size: 14px;
       line-height: 1.45;
       -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
 
     button,
@@ -400,25 +400,36 @@
       flex: 1;
       min-width: 0;
       padding-left: var(--sidebar-width);
+      padding-top: 64px;
       display: flex;
       flex-direction: column;
       transition: padding-left 0.2s ease;
     }
 
-    /* Sticky Top Header */
+    .main > section,
+    #inicio,
+    #professor-view {
+      scroll-margin-top: 84px;
+    }
+
+    /* Fixed Top Header */
     .topbar {
-      position: sticky;
+      position: fixed;
       top: 0;
-      z-index: 30;
+      left: var(--sidebar-width);
+      right: 0;
+      z-index: 35;
       height: 64px;
-      background: rgba(255, 255, 255, 0.95);
-      backdrop-filter: blur(4px);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--puc-border);
+      box-shadow: 0 1px 4px rgba(41, 35, 46, 0.05);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
       padding: 0 32px;
+      transition: left 0.2s ease;
     }
 
     .topbar-left {
@@ -2723,6 +2734,7 @@
       }
 
       .topbar {
+        left: 0;
         padding: 0 16px;
       }
 
