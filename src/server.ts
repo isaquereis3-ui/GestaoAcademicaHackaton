@@ -1,12 +1,45 @@
 import "dotenv/config";
 import express from "express";
-import multer from "multer";
 import { ThinkingLevel } from "@google/genai";
 import path from "node:path";
+import * as XLSX from "xlsx";
 import { gerarTexto, projeto, rotulos } from "./ia";
+import {
+  buildDeterministicRecommendations,
+  diagnoseDiscipline,
+  type AcademicDisciplineInput,
+} from "./academic-engine";
+import {
+  baixarMidiaGithub,
+  buildStudyPlanDeterministic,
+  extrairConteudoRevisaoComGemini,
+  getRevisoesConfig,
+  listarRevisoesGithub,
+  listarRevisoesSimuladas,
+  loadSimulatedExtraction,
+  readCachedExtraction,
+  SUPPORTED_MEDIA_MIMES,
+  writeCachedExtraction,
+} from "./revisoes";
+import {
+  buildRevisoesFromSnapshots,
+  computeSnapshotDiff,
+  loadSyncState,
+  saveSyncState,
+  type RemoteFileDescriptor,
+  type SyncChangeEvent,
+  type SyncFileSnapshot,
+  type SyncState,
+} from "./sync-service";
+import {
+  buildAnonymizedSummaryForGemini,
+  buildDeterministicPedagogicalRecommendations,
+  buildProfessorDatasetFromWorkbooks,
+  computePeriodAnalytics,
+  type ProfessorDataset,
+} from "./professor-analytics";
 
 const app = express();
-const upload = multer({ limits: { fileSize: 10 * 1024 * 1024 } });
 const publicDir = path.resolve(__dirname, "../public");
 
 const MAX_GITHUB_PDFS = 10;
@@ -233,23 +266,28 @@ function parseCsvRows(csvText: string): Record<string, string>[] {
   });
 }
 
-export function extractPlansFromCsv(
-  csvText: string,
+export function extractPlansFromRecords(
+  allRows: Record<string, string>[],
   fonte: string,
   preferredStudent = "Isaque"
 ): Array<{ fonte: string; analise: NormalizedAnalise }> {
-  const allRows = parseCsvRows(csvText);
   if (!allRows.length) return [];
 
   const hasStudentCol = "aluno_nome" in allRows[0] || "aluno_id" in allRows[0];
   let rows = allRows;
   if (hasStudentCol) {
     const targetKey = normalizeDisciplineKey(preferredStudent);
-    const matched = allRows.filter(
-      (r) =>
-        normalizeDisciplineKey(r.aluno_nome || "") === targetKey ||
-        (r.aluno_id || "").toLowerCase() === "aluno-demo-01"
-    );
+    const matched = allRows.filter((r) => {
+      const rKey = normalizeDisciplineKey(r.aluno_nome || "");
+      const rId = (r.aluno_id || "").toLowerCase();
+      return (
+        rKey === targetKey ||
+        rKey.startsWith(`${targetKey} `) ||
+        targetKey.startsWith(`${rKey} `) ||
+        rId === "aluno-demo-01" ||
+        rId === "aluno-001"
+      );
+    });
     if (matched.length) {
       rows = matched;
     } else {
@@ -258,9 +296,23 @@ export function extractPlansFromCsv(
     }
   }
 
+  // If multiple semesters are present (e.g. 2026/1 and 2026/2), use the most recent semester for active metrics
+  const semesters = Array.from(new Set(rows.map((r) => (r.semestre || "").trim()).filter(Boolean))).sort();
+  if (semesters.length > 1) {
+    const latestSemester = semesters[semesters.length - 1];
+    rows = rows.filter((r) => (r.semestre || "").trim() === latestSemester);
+  }
+
   const first = rows[0];
+  if (!first) return [];
   const isNotas = "avaliacao_titulo" in first || "nota_0_a_10" in first || "nota" in first;
-  const isFreq = "presenca" in first || "horas_ausentes" in first || "horas_aula" in first || "frequencia_minima_pct" in first;
+  const isFreqResumo = "frequencia_atual_pct" in first || "horas_ministradas_ha" in first;
+  const isFreq =
+    isFreqResumo ||
+    "presenca" in first ||
+    "horas_ausentes" in first ||
+    "horas_aula" in first ||
+    "frequencia_minima_pct" in first;
   if (!isNotas && !isFreq) return [];
 
   const grouped = new Map<string, Record<string, string>[]>();
@@ -312,6 +364,35 @@ export function extractPlansFromCsv(
           avaliacoes,
         },
       });
+    } else if (isFreqResumo) {
+      const horasPrevistas = asNumberOrNull(sample.carga_horaria_total_ha);
+      const horasMinistradas = asNumberOrNull(sample.horas_ministradas_ha);
+      const horasAusentes = asNumberOrNull(sample.horas_ausentes_ha);
+      const frequenciaMinima = asNumberOrNull(sample.frequencia_minima_pct) ?? 75;
+      const frequenciaAtual = computeAttendancePercent(
+        asNumberOrNull(sample.frequencia_atual_pct),
+        horasMinistradas,
+        horasAusentes
+      );
+      results.push({
+        fonte: planoOrigem || fonte,
+        analise: {
+          disciplina,
+          codigo,
+          professor,
+          turma,
+          anoLetivo: fallbackYear,
+          planoOrigem,
+          mediaParaAprovacao: 7,
+          mediaAtual: null,
+          frequenciaAtual,
+          frequenciaMinima,
+          horasPrevistas,
+          horasMinistradas,
+          horasAusentes,
+          avaliacoes: [],
+        },
+      });
     } else if (isFreq) {
       const horasPrevistas = asNumberOrNull(sample.carga_horaria_total_ha);
       const frequenciaMinima = asNumberOrNull(sample.frequencia_minima_pct) ?? 75;
@@ -347,6 +428,48 @@ export function extractPlansFromCsv(
   }
 
   return results;
+}
+
+export function extractPlansFromCsv(
+  csvText: string,
+  fonte: string,
+  preferredStudent = "Isaque"
+): Array<{ fonte: string; analise: NormalizedAnalise }> {
+  return extractPlansFromRecords(parseCsvRows(csvText), fonte, preferredStudent);
+}
+
+export function extractPlansFromXlsx(
+  buffer: Buffer,
+  fonte: string,
+  preferredStudent = "Isaque"
+): Array<{ fonte: string; analise: NormalizedAnalise }> {
+  const wb = XLSX.read(buffer, { type: "buffer" });
+  if (!wb.SheetNames.length) return [];
+
+  // Prefer summary/consolidated sheets when present to avoid duplicate rows across sheets
+  const preferredOrder = [
+    ...wb.SheetNames.filter((n) => /resumo|consolidado/i.test(n)),
+    ...wb.SheetNames.filter((n) => !/resumo|consolidado/i.test(n)),
+  ];
+
+  const allRecords: Record<string, string>[] = [];
+  for (const sheetName of preferredOrder) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws) continue;
+    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: "" });
+    const normalizedRows = rawRows.map((row) => {
+      const rec: Record<string, string> = {};
+      for (const [k, v] of Object.entries(row)) {
+        rec[k.trim().toLowerCase()] = v == null ? "" : String(v).trim();
+      }
+      return rec;
+    });
+    const parsed = extractPlansFromRecords(normalizedRows, fonte, preferredStudent);
+    if (parsed.length) return parsed;
+    allRecords.push(...normalizedRows);
+  }
+
+  return extractPlansFromRecords(allRecords, fonte, preferredStudent);
 }
 
 function inferFallbackYear(raw: Record<string, unknown>, fonte: string): number {
@@ -563,7 +686,16 @@ export function extractPlansFromAcademicJson(
 }
 
 function mergeAnalises(base: NormalizedAnalise, incoming: NormalizedAnalise): NormalizedAnalise {
-  const mergedEvents: NormalizedActivity[] = [...base.avaliacoes];
+  const incomingHasStructuredGrades =
+    incoming.avaliacoes.length > 0 &&
+    incoming.avaliacoes.every((ev) => ev.peso != null && ev.peso > 0) &&
+    incoming.avaliacoes.some((ev) => ev.nota != null || Boolean(ev.ra));
+
+  const baseEvents = incomingHasStructuredGrades
+    ? base.avaliacoes.filter((ev) => ev.peso == null || ev.peso <= 0)
+    : base.avaliacoes;
+
+  const mergedEvents: NormalizedActivity[] = [...baseEvents];
   const indexByKey = new Map<string, number>();
   mergedEvents.forEach((ev, i) => {
     indexByKey.set(`${ev.data ?? "sem-data"}|${normalizeDisciplineKey(ev.nome)}`, i);
@@ -704,6 +836,7 @@ interface GithubListedFiles {
   branch: string;
   pdfs: string[];
   jsons: string[];
+  excels: string[];
   textData: string[];
 }
 
@@ -726,6 +859,7 @@ async function listarArquivosGithub(target: ParsedGithubTarget): Promise<GithubL
       branch,
       pdfs: lower.endsWith(".pdf") ? [target.subpath] : [],
       jsons: lower.endsWith(".json") ? [target.subpath] : [],
+      excels: /\.(xlsx|xls)$/i.test(lower) ? [target.subpath] : [],
       textData: /\.(csv|txt|md)$/i.test(lower) ? [target.subpath] : [],
     };
   }
@@ -754,6 +888,7 @@ async function listarArquivosGithub(target: ParsedGithubTarget): Promise<GithubL
 
   const pdfs: string[] = [];
   const jsons: string[] = [];
+  const excels: string[] = [];
   const textData: string[] = [];
 
   for (const item of blobs) {
@@ -763,25 +898,29 @@ async function listarArquivosGithub(target: ParsedGithubTarget): Promise<GithubL
       pdfs.push(p);
     } else if (base.endsWith(".json") && !IGNORED_JSON_NAMES.has(base)) {
       jsons.push(p);
+    } else if (/\.(xlsx|xls)$/i.test(base)) {
+      excels.push(p);
     } else if (/\.(csv|txt)$/i.test(base) && DATA_FILE_HINT_RE.test(p)) {
       textData.push(p);
     }
   }
 
-  // If user pointed to a subfolder (e.g. Planos de ensino), also pull sibling Notas/Frequencia CSV/JSON files from the repo
-  if (prefix && !jsons.length && !textData.length) {
+  // If user pointed to a subfolder (e.g. Planos de ensino), also pull sibling Notas/Frequencia files from the repo
+  if (prefix && !jsons.length && !excels.length && !textData.length) {
     for (const item of allBlobs) {
       const p = item.path!;
       const base = (p.split("/").pop() ?? p).toLowerCase();
       if (base.endsWith(".json") && !IGNORED_JSON_NAMES.has(base) && DATA_FILE_HINT_RE.test(p)) {
         jsons.push(p);
+      } else if (/\.(xlsx|xls)$/i.test(base)) {
+        excels.push(p);
       } else if (/\.(csv|txt)$/i.test(base) && DATA_FILE_HINT_RE.test(p)) {
         textData.push(p);
       }
     }
   }
 
-  return { branch, pdfs, jsons, textData };
+  return { branch, pdfs, jsons, excels, textData };
 }
 
 app.get("/api/quem-sou", async (_req, res) => {
@@ -794,11 +933,116 @@ app.get("/api/quem-sou", async (_req, res) => {
   }
 });
 
-app.post("/api/analisar-plano", upload.single("plano"), async (req, res) => {
-  if (!req.file) return res.status(400).json({ detail: "Envie um PDF do plano de ensino." });
-  if (req.file.mimetype !== "application/pdf") {
-    return res.status(400).json({ detail: "O arquivo precisa ser um PDF." });
+// === SINCRONIZAÇÃO AUTOMÁTICA EM SEGUNDO PLANO (TRIGGER A CADA 10 MIN — INSERT / UPDATE / DELETE) ===
+const SYNC_REPOS = (
+  process.env.SYNC_GITHUB_REPOS ||
+  "isaquereis3-ui/Arquivos-HackatonPucPR,isaquereis3-ui/GestaoAcademicaHackaton"
+)
+  .split(",")
+  .map((r) => r.trim())
+  .filter(Boolean);
+
+const SYNC_INTERVAL_MINUTES = Math.max(1, Number(process.env.SYNC_INTERVAL_MINUTES ?? 10));
+const syncState: SyncState = loadSyncState(SYNC_REPOS, SYNC_INTERVAL_MINUTES);
+let syncRunning = false;
+
+function rebuildConsolidatedPlanos(
+  snapshots: Record<string, SyncFileSnapshot>
+): Array<{ fonte: string; analise: NormalizedAnalise }> {
+  const planos: Array<{ fonte: string; analise: NormalizedAnalise }> = [];
+  const seenDiscKeys = new Map<string, number>();
+
+  const upsert = (fonte: string, analise: NormalizedAnalise) => {
+    const discKey = normalizeDisciplineKey(analise.disciplina || fonte);
+    const originKey = normalizeSourceKey(analise.planoOrigem || fonte);
+    let existingIdx = discKey && seenDiscKeys.has(discKey) ? seenDiscKeys.get(discKey)! : -1;
+    if (existingIdx < 0 && originKey) {
+      existingIdx = planos.findIndex(
+        (p) =>
+          normalizeSourceKey(p.fonte) === originKey ||
+          (p.analise.planoOrigem && normalizeSourceKey(p.analise.planoOrigem) === originKey)
+      );
+    }
+    if (existingIdx >= 0) {
+      planos[existingIdx] = {
+        fonte: planos[existingIdx].fonte,
+        analise: mergeAnalises(planos[existingIdx].analise, analise),
+      };
+      if (discKey) seenDiscKeys.set(discKey, existingIdx);
+    } else {
+      if (discKey) seenDiscKeys.set(discKey, planos.length);
+      planos.push({ fonte, analise });
+    }
+  };
+
+  // Ordenar: PDFs primeiro (base do plano), depois Excel/JSON/CSV (notas e frequências)
+  const order: Record<string, number> = { pdf: 1, xlsx: 2, json: 3, csv: 4, media: 5 };
+  const sortedSnaps = Object.values(snapshots).sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
+  for (const snap of sortedSnaps) {
+    if (!snap.analises?.length) continue;
+    for (const item of snap.analises) {
+      upsert(item.fonte, item.analise);
+    }
   }
+  return planos;
+}
+
+async function listarArquivosRemotosParaSync(repoSlug: string): Promise<RemoteFileDescriptor[]> {
+  const target = parseGithubUrl(repoSlug);
+  if (!target) return [];
+  const cfg = getRevisoesConfig();
+  const headers: Record<string, string> = { ...GITHUB_HEADERS };
+  if (cfg.githubToken) headers.Authorization = `Bearer ${cfg.githubToken}`;
+
+  const repoResp = await fetch(`https://api.github.com/repos/${target.owner}/${target.repo}`, { headers });
+  if (!repoResp.ok) return [];
+  const repoData = (await repoResp.json()) as { default_branch?: string };
+  const branch = repoData.default_branch || "main";
+
+  const treeResp = await fetch(
+    `https://api.github.com/repos/${target.owner}/${target.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+    { headers }
+  );
+  if (!treeResp.ok) return [];
+  const treeData = (await treeResp.json()) as {
+    tree?: Array<{ path?: string; type?: string; size?: number; sha?: string }>;
+  };
+
+  const results: RemoteFileDescriptor[] = [];
+  const revPasta = cfg.pasta.toLowerCase();
+
+  for (const item of treeData.tree ?? []) {
+    if (item.type !== "blob" || !item.path || !item.sha) continue;
+    if (/(^|\/)(node_modules|dist|\.next|\.git|tests?|__tests__|fixtures?|mocks?|saida)\//.test(item.path)) continue;
+    if ((item.size ?? 0) > 20 * 1024 * 1024) continue;
+
+    const p = item.path;
+    const base = (p.split("/").pop() ?? p).toLowerCase();
+    const ext = path.extname(base);
+    const fullRepo = `${target.owner}/${target.repo}`;
+
+    if (base.endsWith(".pdf")) {
+      results.push({ repo: fullRepo, branch, path: p, sha: item.sha, size: item.size ?? 0, kind: "pdf" });
+    } else if (/\.(xlsx|xls)$/i.test(base)) {
+      results.push({ repo: fullRepo, branch, path: p, sha: item.sha, size: item.size ?? 0, kind: "xlsx" });
+    } else if (base.endsWith(".json") && !IGNORED_JSON_NAMES.has(base) && !p.toLowerCase().startsWith("data/revisoes-simulado/")) {
+      if (DATA_FILE_HINT_RE.test(p) || p.toLowerCase().startsWith("data/")) {
+        results.push({ repo: fullRepo, branch, path: p, sha: item.sha, size: item.size ?? 0, kind: "json" });
+      }
+    } else if (base.endsWith(".csv") && DATA_FILE_HINT_RE.test(p)) {
+      results.push({ repo: fullRepo, branch, path: p, sha: item.sha, size: item.size ?? 0, kind: "csv" });
+    } else if (SUPPORTED_MEDIA_MIMES[ext] && p.toLowerCase().startsWith(`${revPasta}/`)) {
+      results.push({ repo: fullRepo, branch, path: p, sha: item.sha, size: item.size ?? 0, kind: "media" });
+    }
+  }
+  return results;
+}
+
+export async function executarSincronizacaoBackground(): Promise<SyncState> {
+  if (syncRunning) return syncState;
+  syncRunning = true;
+  syncState.status = "syncing";
+  syncState.lastError = null;
 
   const dataAtual = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "long",
@@ -806,13 +1050,109 @@ app.post("/api/analisar-plano", upload.single("plano"), async (req, res) => {
   }).format(new Date());
 
   try {
-    const analise = await analisarPdfBuffer(req.file.buffer, dataAtual, req.file.originalname);
-    res.json({ analise, fonte: req.file.originalname, dataAnalise: dataAtual });
+    const allRemote: RemoteFileDescriptor[] = [];
+    for (const repoSlug of SYNC_REPOS) {
+      const files = await listarArquivosRemotosParaSync(repoSlug);
+      allRemote.push(...files);
+    }
+
+    const diff = computeSnapshotDiff(syncState.fileSnapshots, allRemote);
+    const nowIso = new Date().toISOString();
+    const newEvents: SyncChangeEvent[] = [];
+
+    // 1) DELETE — remover arquivos que saíram do GitHub
+    for (const del of diff.deletes) {
+      delete syncState.fileSnapshots[del.key];
+      newEvents.push({ tipo: "DELETE", arquivo: del.path, repo: del.repo, timestamp: nowIso });
+    }
+
+    // 2) INSERT e UPDATE — processar somente arquivos novos ou com SHA alterado
+    const toProcess: Array<{ tipo: "INSERT" | "UPDATE"; file: RemoteFileDescriptor }> = [
+      ...diff.inserts.map((file) => ({ tipo: "INSERT" as const, file })),
+      ...diff.updates.map((file) => ({ tipo: "UPDATE" as const, file })),
+    ];
+
+    const cfg = getRevisoesConfig();
+    const rawHeaders: Record<string, string> = { "User-Agent": "gestao-academica-pucpr" };
+    if (cfg.githubToken) rawHeaders.Authorization = `Bearer ${cfg.githubToken}`;
+
+    for (const { tipo, file } of toProcess) {
+      const key = `${file.repo}::${file.path}`;
+      try {
+        if (file.kind === "media") {
+          syncState.fileSnapshots[key] = { ...file, key, updatedAt: nowIso };
+          newEvents.push({ tipo, arquivo: file.path, repo: file.repo, timestamp: nowIso });
+          continue;
+        }
+
+        const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
+        const rawUrl = `https://raw.githubusercontent.com/${file.repo}/${encodeURIComponent(file.branch)}/${encodedPath}`;
+        const resp = await fetch(rawUrl, { headers: rawHeaders });
+        if (!resp.ok) continue;
+
+        let analises: Array<{ fonte: string; analise: NormalizedAnalise }> = [];
+        if (file.kind === "pdf") {
+          const buffer = Buffer.from(await resp.arrayBuffer());
+          if (buffer.length <= MAX_PDF_BYTES) {
+            const analise = await analisarPdfBuffer(buffer, dataAtual, file.path);
+            analises = [{ fonte: file.path, analise }];
+          }
+        } else if (file.kind === "xlsx") {
+          const buffer = Buffer.from(await resp.arrayBuffer());
+          analises = extractPlansFromXlsx(buffer, file.path);
+        } else if (file.kind === "json") {
+          const parsed = JSON.parse(await resp.text());
+          analises = extractPlansFromAcademicJson(parsed, file.path);
+        } else if (file.kind === "csv") {
+          analises = extractPlansFromCsv(await resp.text(), file.path);
+        }
+
+        syncState.fileSnapshots[key] = { ...file, key, updatedAt: nowIso, analises };
+        newEvents.push({ tipo, arquivo: file.path, repo: file.repo, timestamp: nowIso });
+      } catch (err) {
+        console.warn(`[SYNC] Falha ao processar ${file.path}:`, err instanceof Error ? err.message : err);
+      }
+    }
+
+    syncState.planos = rebuildConsolidatedPlanos(syncState.fileSnapshots);
+    syncState.revisoes = buildRevisoesFromSnapshots(syncState.fileSnapshots);
+    if (newEvents.length) {
+      syncState.changelog = [...newEvents, ...syncState.changelog].slice(0, 20);
+      console.log(
+        `[SYNC] Trigger concluído: +${diff.inserts.length} INSERT, ~${diff.updates.length} UPDATE, -${diff.deletes.length} DELETE (${syncState.planos.length} disciplinas, ${syncState.revisoes.length} revisões).`
+      );
+    }
+
+    const finished = new Date();
+    syncState.lastSyncAt = finished.toISOString();
+    syncState.nextSyncAt = new Date(finished.getTime() + SYNC_INTERVAL_MINUTES * 60 * 1000).toISOString();
+    syncState.status = "idle";
+    saveSyncState(syncState);
   } catch (error) {
-    res.status(502).json({
-      detail: error instanceof Error ? error.message : "Não foi possível analisar o plano.",
-    });
+    syncState.status = "error";
+    syncState.lastError = error instanceof Error ? error.message : "Erro na sincronização em segundo plano.";
+    const now = new Date();
+    syncState.nextSyncAt = new Date(now.getTime() + SYNC_INTERVAL_MINUTES * 60 * 1000).toISOString();
+    saveSyncState(syncState);
+  } finally {
+    syncRunning = false;
   }
+
+  return syncState;
+}
+
+app.get("/api/dados-sincronizados", (_req, res) => {
+  res.json({
+    status: syncState.status,
+    repositorios: syncState.repositorios,
+    intervaloMinutos: syncState.intervaloMinutos,
+    lastSyncAt: syncState.lastSyncAt,
+    nextSyncAt: syncState.nextSyncAt,
+    lastError: syncState.lastError,
+    planos: syncState.planos,
+    revisoes: syncState.revisoes,
+    changelog: syncState.changelog.slice(0, 10),
+  });
 });
 
 app.post("/api/analisar-github", async (req, res) => {
@@ -830,10 +1170,10 @@ app.post("/api/analisar-github", async (req, res) => {
   }).format(new Date());
 
   try {
-    const { branch, pdfs, jsons, textData } = await listarArquivosGithub(target);
-    if (!pdfs.length && !jsons.length && !textData.length) {
+    const { branch, pdfs, jsons, excels, textData } = await listarArquivosGithub(target);
+    if (!pdfs.length && !jsons.length && !excels.length && !textData.length) {
       return res.status(404).json({
-        detail: "Nenhum arquivo de plano de ensino, notas ou frequência (PDF, JSON ou CSV) foi encontrado nesse repositório.",
+        detail: "Nenhum arquivo de plano de ensino, notas ou frequência (PDF, Excel, JSON ou CSV) foi encontrado nesse repositório.",
       });
     }
 
@@ -922,7 +1262,24 @@ app.post("/api/analisar-github", async (req, res) => {
       }
     }
 
-    // 3) Process CSV/TXT files (deterministic CSV parser first, Gemini fallback for free-form TXT)
+    // 3) Process Excel (.xlsx/.xls) files deterministically
+    for (const filePath of excels.slice(0, MAX_GITHUB_DATA_FILES)) {
+      const fileResp = await fetchRaw(filePath);
+      if (!fileResp.ok) continue;
+      try {
+        const buffer = Buffer.from(await fileResp.arrayBuffer());
+        const extracted = extractPlansFromXlsx(buffer, filePath);
+        for (const item of extracted) {
+          upsertResultado(item.fonte, item.analise);
+        }
+      } catch (err) {
+        avisos.push(
+          `Não foi possível ler a planilha "${filePath}": ${err instanceof Error ? err.message : "falha inesperada"}.`
+        );
+      }
+    }
+
+    // 4) Process CSV/TXT files (deterministic CSV parser first, Gemini fallback for free-form TXT)
     for (const filePath of textData.slice(0, MAX_GITHUB_DATA_FILES)) {
       const fileResp = await fetchRaw(filePath);
       if (!fileResp.ok) continue;
@@ -959,7 +1316,7 @@ app.post("/api/analisar-github", async (req, res) => {
     res.json({
       repositorio: `${target.owner}/${target.repo}`,
       branch,
-      totalEncontrados: pdfs.length + jsons.length + textData.length,
+      totalEncontrados: pdfs.length + jsons.length + excels.length + textData.length,
       arquivosProcessados: planos.length,
       planos,
       avisos,
@@ -972,9 +1329,408 @@ app.post("/api/analisar-github", async (req, res) => {
   }
 });
 
+app.post("/api/plano-acao", async (req, res) => {
+  const rawDisciplinas = Array.isArray(req.body?.disciplinas)
+    ? (req.body.disciplinas as AcademicDisciplineInput[])
+    : [];
+  const proximasAvaliacoes = Array.isArray(req.body?.proximasAvaliacoes)
+    ? req.body.proximasAvaliacoes.slice(0, 8)
+    : [];
+
+  if (!rawDisciplinas.length) {
+    return res.json({
+      fonte: "deterministico",
+      recomendacoes: [
+        "Importe os planos de ensino, notas e frequências de um repositório GitHub para gerar seu plano de ação personalizado.",
+      ],
+    });
+  }
+
+  const diagnosticos = rawDisciplinas.map((d) => diagnoseDiscipline(d));
+  const fallbackRecs = buildDeterministicRecommendations(diagnosticos);
+
+  const resumoParaIa = diagnosticos.map((d) => ({
+    disciplina: d.disciplina,
+    codigo: d.codigo,
+    status: d.statusLabel,
+    notaAtual: d.notas.notaAtual,
+    projecaoFinal: d.notas.projecaoManutencao,
+    notaNecessaria: d.notas.notaNecessaria,
+    meta: d.notas.meta,
+    recuperacaoPossivel: d.notas.recuperacaoPossivel,
+    frequenciaAtual: d.frequencia.frequenciaAtual,
+    consumoLimiteFaltasPct: d.frequencia.consumoLimitePct,
+    saldoFaltasHoras: d.frequencia.saldoFaltas,
+    alertaFrequencia: d.frequencia.alerta,
+  }));
+
+  const dataAtual = new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "long",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date());
+
+  const prompt = `Você é o consultor acadêmico da PUCPR falando diretamente com o aluno. Hoje é ${dataAtual}. Com base EXCLUSIVAMENTE nos dados já calculados abaixo (NUNCA invente notas, datas, pesos ou regras), gere até 3 dicas curtas, simples, diretas e fáceis de entender (sem jargões técnicos) explicando o que o aluno deve priorizar agora para ser aprovado. Retorne SOMENTE JSON válido no formato: {"recomendacoes": [{"titulo": string, "acao": string, "prioridade": "alta"|"media"|"baixa", "disciplina": string|null}]}.\n\nDiagnósticos:\n${JSON.stringify(resumoParaIa)}\n\nPróximas avaliações:\n${JSON.stringify(proximasAvaliacoes)}`;
+
+  try {
+    const texto = await gerarTexto([prompt], {
+      responseMimeType: "application/json",
+      maxOutputTokens: 900,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+    });
+    const parsed = parseGeminiJson(texto) as {
+      recomendacoes?: Array<{ titulo?: string; acao?: string; prioridade?: string; disciplina?: string | null }>;
+    };
+    const recs = (Array.isArray(parsed.recomendacoes) ? parsed.recomendacoes : [])
+      .filter((r) => r && (r.acao || r.titulo))
+      .slice(0, 3)
+      .map((r) => ({
+        titulo: asString(r.titulo, "Prioridade acadêmica"),
+        acao: asString(r.acao, ""),
+        prioridade: ["alta", "media", "baixa"].includes(String(r.prioridade)) ? String(r.prioridade) : "media",
+        disciplina: asString(r.disciplina, "") || null,
+      }));
+
+    if (!recs.length) {
+      return res.json({
+        fonte: "deterministico",
+        recomendacoes: fallbackRecs.map((acao) => ({
+          titulo: "Orientação prioritária",
+          acao,
+          prioridade: "alta",
+          disciplina: null,
+        })),
+      });
+    }
+
+    return res.json({ fonte: "gemini", recomendacoes: recs, dataAnalise: dataAtual });
+  } catch {
+    return res.json({
+      fonte: "deterministico",
+      recomendacoes: fallbackRecs.map((acao) => ({
+        titulo: "Orientação prioritária",
+        acao,
+        prioridade: "alta",
+        disciplina: null,
+      })),
+    });
+  }
+});
+
+const revisoesEmProcessamento = new Set<string>();
+
+app.get("/api/revisoes", async (req, res) => {
+  const cfg = getRevisoesConfig();
+  const modoParam = String(req.query.modo || "").toLowerCase();
+  const useSim = modoParam === "simulado" || (!modoParam && cfg.modoSimulacaoPadrao);
+
+  if (useSim) {
+    try {
+      return res.json(listarRevisoesSimuladas());
+    } catch (error) {
+      return res.status(500).json({
+        detail: error instanceof Error ? error.message : "Erro ao carregar catálogo de simulação local.",
+      });
+    }
+  }
+
+  try {
+    const repoOverride = typeof req.query.repo === "string" && req.query.repo.trim() ? req.query.repo.trim() : undefined;
+    const branchOverride = typeof req.query.branch === "string" && req.query.branch.trim() ? req.query.branch.trim() : undefined;
+    const pastaOverride = typeof req.query.pasta === "string" && req.query.pasta.trim() ? req.query.pasta.trim() : undefined;
+    const result = await listarRevisoesGithub({
+      ...(repoOverride ? { repo: repoOverride } : {}),
+      ...(branchOverride ? { branch: branchOverride } : {}),
+      ...(pastaOverride ? { pasta: pastaOverride } : {}),
+    });
+    return res.json(result);
+  } catch (error) {
+    return res.status(502).json({
+      detail: error instanceof Error ? error.message : "Não foi possível listar as revisões no GitHub.",
+    });
+  }
+});
+
+app.get("/api/revisoes/media", async (req, res) => {
+  const modo = String(req.query.modo || "real").toLowerCase();
+  const caminho = typeof req.query.caminho === "string" ? req.query.caminho : "";
+  if (!caminho) return res.status(400).json({ detail: "Caminho do arquivo não informado." });
+
+  if (modo === "simulado") {
+    return res.status(404).json({ detail: "Modo simulação local: reprodução de vídeo demonstrativa sem arquivo binário." });
+  }
+
+  const cfg = getRevisoesConfig();
+  const repo = typeof req.query.repo === "string" && req.query.repo.trim() ? req.query.repo.trim() : cfg.repo;
+  const branch = typeof req.query.branch === "string" && req.query.branch.trim() ? req.query.branch.trim() : cfg.branch;
+  const encodedPath = caminho.split("/").map(encodeURIComponent).join("/");
+  const rawUrl = `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${encodedPath}`;
+
+  try {
+    const headers: Record<string, string> = { "User-Agent": "gestao-academica-pucpr" };
+    if (cfg.githubToken) headers.Authorization = `Bearer ${cfg.githubToken}`;
+    if (req.headers.range) headers.Range = req.headers.range;
+
+    const upstream = await fetch(rawUrl, { headers });
+    if (!upstream.ok && upstream.status !== 206) {
+      return res.status(upstream.status).json({ detail: `Falha ao carregar mídia (HTTP ${upstream.status}).` });
+    }
+
+    res.status(upstream.status);
+    for (const h of ["content-type", "content-length", "content-range", "accept-ranges"]) {
+      const val = upstream.headers.get(h);
+      if (val) res.setHeader(h, val);
+    }
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    return res.send(buf);
+  } catch (error) {
+    return res.status(502).json({
+      detail: error instanceof Error ? error.message : "Erro ao transmitir mídia do GitHub.",
+    });
+  }
+});
+
+app.post("/api/revisoes/gerar", async (req, res) => {
+  const modo = String(req.body?.modo || "real").toLowerCase();
+  const cfg = getRevisoesConfig();
+  const repo = typeof req.body?.repo === "string" && req.body.repo.trim() ? req.body.repo.trim() : cfg.repo;
+  const branch = typeof req.body?.branch === "string" && req.body.branch.trim() ? req.body.branch.trim() : cfg.branch;
+  const caminho = typeof req.body?.caminho === "string" ? req.body.caminho.trim() : "";
+  const sha = typeof req.body?.sha === "string" ? req.body.sha.trim() : "";
+  const disciplina = typeof req.body?.disciplina === "string" ? req.body.disciplina.trim() : "";
+  const tema = typeof req.body?.tema === "string" ? req.body.tema.trim() : "";
+  const minutosPorDia = Number(req.body?.minutosPorDia) || 30;
+  const avaliacaoNome = typeof req.body?.avaliacaoNome === "string" && req.body.avaliacaoNome.trim() ? req.body.avaliacaoNome.trim() : null;
+  const avaliacaoData = typeof req.body?.avaliacaoData === "string" && req.body.avaliacaoData.trim() ? req.body.avaliacaoData.trim() : null;
+  const forcarReprocessamento = Boolean(req.body?.forcarReprocessamento);
+
+  if (!caminho) {
+    return res.status(400).json({ detail: "Selecione uma revisão para gerar o material de estudo." });
+  }
+
+  const lockKey = `${modo}|${repo}|${caminho}`;
+  if (revisoesEmProcessamento.has(lockKey)) {
+    return res.status(409).json({ detail: "Esta revisão já está sendo processada. Aguarde a conclusão." });
+  }
+
+  revisoesEmProcessamento.add(lockKey);
+  try {
+    if (modo === "simulado") {
+      const extracted = loadSimulatedExtraction(caminho);
+      const atualizado = {
+        ...extracted,
+        disciplina: disciplina || extracted.disciplina,
+        tema: tema || extracted.tema,
+      };
+      writeCachedExtraction(atualizado);
+      const planoEstudo = buildStudyPlanDeterministic(atualizado, minutosPorDia, avaliacaoNome, avaliacaoData);
+      return res.json({
+        modo: "simulado",
+        reutilizadoCache: false,
+        conteudo: atualizado,
+        planoEstudo,
+      });
+    }
+
+    const cached = readCachedExtraction(repo, caminho);
+    if (cached && !forcarReprocessamento && (!sha || cached.sha === sha)) {
+      const atualizado = {
+        ...cached,
+        disciplina: disciplina || cached.disciplina,
+        tema: tema || cached.tema,
+      };
+      const planoEstudo = buildStudyPlanDeterministic(atualizado, minutosPorDia, avaliacaoNome, avaliacaoData);
+      return res.json({
+        modo: "real",
+        reutilizadoCache: true,
+        conteudo: atualizado,
+        planoEstudo,
+      });
+    }
+
+    const { buffer, mimeType } = await baixarMidiaGithub(repo, branch, caminho, cfg.githubToken);
+    const arquivoOriginal = path.basename(caminho);
+    const extracted = await extrairConteudoRevisaoComGemini({
+      buffer,
+      mimeType,
+      repo,
+      branch,
+      caminho,
+      sha,
+      arquivoOriginal,
+      disciplina,
+      tema,
+    });
+    writeCachedExtraction(extracted);
+
+    const planoEstudo = buildStudyPlanDeterministic(extracted, minutosPorDia, avaliacaoNome, avaliacaoData);
+    return res.json({
+      modo: "real",
+      reutilizadoCache: false,
+      conteudo: extracted,
+      planoEstudo,
+    });
+  } catch (error) {
+    return res.status(502).json({
+      detail: error instanceof Error ? error.message : "Não foi possível gerar o material de estudo.",
+    });
+  } finally {
+    revisoesEmProcessamento.delete(lockKey);
+  }
+});
+
+app.post("/api/revisoes/reorganizar", (req, res) => {
+  const cfg = getRevisoesConfig();
+  const modo = String(req.body?.modo || "real").toLowerCase();
+  const repo = typeof req.body?.repo === "string" && req.body.repo.trim()
+    ? req.body.repo.trim()
+    : modo === "simulado"
+      ? "simulado/local"
+      : cfg.repo;
+  const caminho = typeof req.body?.caminho === "string" ? req.body.caminho.trim() : "";
+  const minutosPorDia = Number(req.body?.minutosPorDia) || 30;
+  const avaliacaoNome = typeof req.body?.avaliacaoNome === "string" && req.body.avaliacaoNome.trim() ? req.body.avaliacaoNome.trim() : null;
+  const avaliacaoData = typeof req.body?.avaliacaoData === "string" && req.body.avaliacaoData.trim() ? req.body.avaliacaoData.trim() : null;
+
+  if (!caminho) return res.status(400).json({ detail: "Caminho da revisão não informado." });
+
+  const cached = readCachedExtraction(repo, caminho) || (modo === "simulado" ? loadSimulatedExtraction(caminho) : null);
+  if (!cached) {
+    return res.status(404).json({ detail: "Transcrição ainda não encontrada em cache. Gere o material primeiro." });
+  }
+
+  const planoEstudo = buildStudyPlanDeterministic(cached, minutosPorDia, avaliacaoNome, avaliacaoData);
+  return res.json({ reutilizadoCache: true, planoEstudo });
+});
+
+// === VISÃO DO PROFESSOR (MARINA DE LARA — PROGRAMAÇÃO ORIENTADA A OBJETOS / PSI159) ===
+let professorDatasetCache: { shaSig: string; dataset: ProfessorDataset } | null = null;
+
+async function getProfessorDataset(): Promise<ProfessorDataset> {
+  const cfg = getRevisoesConfig();
+  const rawHeaders: Record<string, string> = { "User-Agent": "gestao-academica-pucpr" };
+  if (cfg.githubToken) rawHeaders.Authorization = `Bearer ${cfg.githubToken}`;
+
+  const snaps = Object.values(syncState.fileSnapshots);
+  const notasSnap = snaps.find((s) => s.kind === "xlsx" && /nota/i.test(s.path));
+  const freqSnap = snaps.find((s) => s.kind === "xlsx" && /freq/i.test(s.path));
+
+  const repoFallback = SYNC_REPOS[0] || "isaquereis3-ui/Arquivos-HackatonPucPR";
+  const notasRepo = notasSnap?.repo || repoFallback;
+  const notasBranch = notasSnap?.branch || "main";
+  const notasPath = notasSnap?.path || "Notas/notas_alunos_2026.xlsx";
+  const freqRepo = freqSnap?.repo || repoFallback;
+  const freqBranch = freqSnap?.branch || "main";
+  const freqPath = freqSnap?.path || "Frequencia/frequencia_alunos_2026.xlsx";
+
+  const shaSig = `${notasSnap?.sha || "live"}|${freqSnap?.sha || "live"}`;
+  if (professorDatasetCache && professorDatasetCache.shaSig === shaSig) {
+    return professorDatasetCache.dataset;
+  }
+
+  const fetchBuf = async (repo: string, branch: string, filePath: string): Promise<Buffer | null> => {
+    const encodedPath = filePath.split("/").map(encodeURIComponent).join("/");
+    const url = `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${encodedPath}`;
+    const resp = await fetch(url, { headers: rawHeaders });
+    if (!resp.ok) return null;
+    return Buffer.from(await resp.arrayBuffer());
+  };
+
+  const [notasBuffer, freqBuffer] = await Promise.all([
+    fetchBuf(notasRepo, notasBranch, notasPath),
+    fetchBuf(freqRepo, freqBranch, freqPath),
+  ]);
+
+  const dataset = buildProfessorDatasetFromWorkbooks({
+    notasBuffer,
+    freqBuffer,
+    disciplinaAlvo: "Programação Orientada a Objetos",
+    professoraNome: "Marina de Lara",
+  });
+  professorDatasetCache = { shaSig, dataset };
+  return dataset;
+}
+
+app.get("/api/professor/dados", async (_req, res) => {
+  try {
+    const dataset = await getProfessorDataset();
+    return res.json(dataset);
+  } catch (error) {
+    return res.status(502).json({
+      detail: error instanceof Error ? error.message : "Não foi possível carregar os dados da visão docente.",
+    });
+  }
+});
+
+app.post("/api/professor/diagnostico", async (req, res) => {
+  try {
+    const dataset = await getProfessorDataset();
+    const semestre =
+      typeof req.body?.semestre === "string" && req.body.semestre.trim()
+        ? req.body.semestre.trim().replace(".", "/")
+        : dataset.semestresDisponiveis[dataset.semestresDisponiveis.length - 1] || "2026/2";
+    const turma = typeof req.body?.turma === "string" && req.body.turma.trim() ? req.body.turma.trim() : "todas";
+    const ra = typeof req.body?.ra === "string" && req.body.ra.trim() ? req.body.ra.trim() : "todos";
+
+    const atual = computePeriodAnalytics(dataset.registros, semestre, turma, ra);
+    const anterior =
+      semestre === "2026/2" && dataset.semestresDisponiveis.includes("2026/1")
+        ? computePeriodAnalytics(dataset.registros, "2026/1", turma, ra)
+        : null;
+
+    const fallbackRecs = buildDeterministicPedagogicalRecommendations(atual, anterior);
+    const anonSummary = buildAnonymizedSummaryForGemini(atual, anterior);
+
+    const dataAtual = new Intl.DateTimeFormat("pt-BR", {
+      dateStyle: "long",
+      timeZone: "America/Sao_Paulo",
+    }).format(new Date());
+
+    const prompt = `Você é um especialista em Learning Analytics da PUCPR auxiliando a professora Marina de Lara na disciplina Programação Orientada a Objetos (PSI159). Hoje é ${dataAtual}. Com base EXCLUSIVAMENTE nos indicadores agregados e anonimizados abaixo (NUNCA invente notas, conteúdos, alunos ou relações causais, e NÃO julgue a competência docente), gere até 4 recomendações pedagógicas curtas, claras e acionáveis. Retorne SOMENTE JSON válido: {"recomendacoes": [{"titulo": string, "acao": string, "prioridade": "alta"|"media"|"baixa"}]}.\n\nDados agregados (sem identificação de alunos):\n${JSON.stringify(anonSummary)}`;
+
+    try {
+      const texto = await gerarTexto([prompt], {
+        responseMimeType: "application/json",
+        maxOutputTokens: 1000,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      });
+      const parsed = parseGeminiJson(texto) as {
+        recomendacoes?: Array<{ titulo?: string; acao?: string; prioridade?: string }>;
+      };
+      const recs = (Array.isArray(parsed.recomendacoes) ? parsed.recomendacoes : [])
+        .filter((r) => r && (r.titulo || r.acao))
+        .slice(0, 4)
+        .map((r) => ({
+          titulo: asString(r.titulo, "Recomendação pedagógica"),
+          acao: asString(r.acao, ""),
+          prioridade: ["alta", "media", "baixa"].includes(String(r.prioridade)) ? String(r.prioridade) : "media",
+        }));
+
+      if (!recs.length) {
+        return res.json({ fonte: "deterministico", recomendacoes: fallbackRecs });
+      }
+      return res.json({ fonte: "gemini", recomendacoes: recs, dataAnalise: dataAtual });
+    } catch {
+      return res.json({ fonte: "deterministico", recomendacoes: fallbackRecs });
+    }
+  } catch (error) {
+    return res.status(502).json({
+      detail: error instanceof Error ? error.message : "Erro ao gerar diagnóstico pedagógico.",
+    });
+  }
+});
+
 app.get("*splat", (_req, res) => res.sendFile(path.join(publicDir, "index.html")));
 
 const port = Number(process.env.PORT ?? 8000);
 if (require.main === module) {
-  app.listen(port, () => console.log(`Gestão Acadêmica PUCPR em http://localhost:${port}`));
+  app.listen(port, () => {
+    console.log(`Gestão Acadêmica PUCPR em http://localhost:${port}`);
+    console.log(
+      `[SYNC] Trigger automático ativo a cada ${SYNC_INTERVAL_MINUTES} min para: ${SYNC_REPOS.join(", ")}`
+    );
+    void executarSincronizacaoBackground();
+    setInterval(() => {
+      void executarSincronizacaoBackground();
+    }, SYNC_INTERVAL_MINUTES * 60 * 1000);
+  });
 }

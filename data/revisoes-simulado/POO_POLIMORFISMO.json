@@ -1,0 +1,51 @@
+{
+  "repo": "simulado/local",
+  "branch": "main",
+  "caminho": "Transcrição/POO_POLIMORFISMO.mp4",
+  "sha": "simulado-v1-poo-polimorfismo",
+  "arquivoOriginal": "POO_POLIMORFISMO.mp4",
+  "disciplina": "Programação Orientada a Objetos",
+  "tema": "Polimorfismo",
+  "transcricao": "[00:00] Pessoal, nesta revisão rápida vamos reforçar polimorfismo em Programação Orientada a Objetos.\n[00:14] Lembrem que polimorfismo significa a capacidade de um mesmo método ou referência se comportar de maneiras diferentes dependendo do objeto concreto em tempo de execução.\n[00:32] Existem dois conceitos que sempre caem em prova: sobrecarga (overloading), quando temos métodos com o mesmo nome e assinaturas diferentes na mesma classe, e sobrescrita (overriding), quando a subclasse reescreve um método herdado da superclasse.\n[00:54] [trecho incompreensível] ... usando uma referência da superclasse ou de uma interface, como Conta ou FormaGeometrica, você chama calcularArea() e cada subclasse executa sua própria implementação via despacho dinâmico.\n[01:18] Dica final: revisem classes abstratas, interfaces e como evitar cadeias longas de if/else usando polimorfismo.",
+  "trechosIncompreensiveis": true,
+  "timestampsDisponiveis": true,
+  "resumo": "A revisão aborda o conceito central de polimorfismo em POO, diferenciando sobrecarga (overloading) e sobrescrita (overriding), destacando o despacho dinâmico por meio de referências de superclasses ou interfaces e recomendando o uso de polimorfismo para substituir cadeias de if/else.",
+  "topicosPrincipais": [
+    "Conceito de polimorfismo em tempo de execução",
+    "Diferença entre sobrecarga (overloading) e sobrescrita (overriding)",
+    "Referências de superclasse/interface e despacho dinâmico",
+    "Classes abstratas, interfaces e substituição de if/else"
+  ],
+  "flashcards": [
+    {
+      "id": "sim-fc-1",
+      "pergunta": "O que é polimorfismo em Programação Orientada a Objetos?",
+      "resposta": "É a capacidade de um mesmo método ou referência assumir comportamentos diferentes de acordo com o objeto concreto em tempo de execução.",
+      "referenciaTranscricao": "Definição inicial de polimorfismo em tempo de execução",
+      "timestamp": "00:14"
+    },
+    {
+      "id": "sim-fc-2",
+      "pergunta": "Qual a diferença entre sobrecarga (overloading) e sobrescrita (overriding)?",
+      "resposta": "Sobrecarga ocorre na mesma classe com métodos de mesmo nome e assinaturas diferentes; sobrescrita ocorre quando uma subclasse reimplementa um método herdado da superclasse.",
+      "referenciaTranscricao": "Comparação entre overloading e overriding",
+      "timestamp": "00:32"
+    },
+    {
+      "id": "sim-fc-3",
+      "pergunta": "Como funciona o despacho dinâmico usando uma referência da superclasse ou interface?",
+      "resposta": "Ao invocar um método pela referência genérica (ex.: FormaGeometrica.calcularArea()), o programa executa automaticamente a implementação específica da subclasse instanciada.",
+      "referenciaTranscricao": "Exemplo de Conta / FormaGeometrica e despacho dinâmico",
+      "timestamp": "00:54"
+    },
+    {
+      "id": "sim-fc-4",
+      "pergunta": "Qual vantagem prática do polimorfismo citada na dica final da revisão?",
+      "resposta": "Evitar cadeias longas de if/else ao delegar o comportamento específico para cada subclasse ou implementação de interface.",
+      "referenciaTranscricao": "Dica final sobre classes abstratas, interfaces e if/else",
+      "timestamp": "01:18"
+    }
+  ],
+  "geradoEm": "2026-11-29T01:40:00.000Z",
+  "modo": "simulado"
+}
