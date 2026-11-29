@@ -1,0 +1,2751 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#850A38">
+  <title>Gestão Acadêmica Inteligente | PUCPR + Google</title>
+  <link rel="icon" type="image/png" href="/images/pucpr-icon.png">
+  <link rel="shortcut icon" href="/images/pucpr-icon.png">
+  <link rel="apple-touch-icon" href="/images/pucpr-icon.png">
+  <link rel="stylesheet" href="https://unpkg.com/lucide-static@0.468.0/font/lucide.css">
+  <style>
+    :root {
+      --puc-wine: #850A38;
+      --puc-wine-dark: #67072B;
+      --puc-wine-hover: #6F082F;
+      --puc-rose: #FF0049;
+      --puc-rose-soft: #FFE5ED;
+      --puc-purple: #914DF5;
+      --puc-purple-soft: #F3ECFE;
+      --puc-ink: #29232E;
+      --puc-muted: #706675;
+      --puc-surface: #F7F5F8;
+      --puc-card: #FFFFFF;
+      --puc-border: #E7E0E8;
+      --puc-success: #16834B;
+      --puc-success-bg: #E8F5EE;
+      --puc-warning: #B7791F;
+      --puc-warning-bg: #FEF6E6;
+      --puc-danger: #B42332;
+      --puc-danger-bg: #FCECEE;
+      --puc-neutral: #706675;
+      --puc-neutral-bg: #EFECEF;
+      --radius-card: 14px;
+      --shadow-card: 0 1px 3px rgba(41, 35, 46, 0.05), 0 4px 14px rgba(41, 35, 46, 0.04);
+      --shadow-card-hover: 0 4px 18px rgba(41, 35, 46, 0.08);
+      --sidebar-width: 256px;
+      --discipline-color: #850A38;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--puc-surface);
+      color: var(--puc-ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--puc-purple);
+      outline-offset: 2px;
+    }
+
+    /* App Shell */
+    .app {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+      background: var(--puc-surface);
+    }
+
+    .app.sidebar-collapsed {
+      --sidebar-width: 76px;
+    }
+
+    /* Mobile backdrop */
+    .mobile-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(41, 35, 46, 0.45);
+      backdrop-filter: blur(1px);
+    }
+
+    .mobile-backdrop.open {
+      display: block;
+    }
+
+    /* Institutional Sidebar (#850A38) */
+    .sidebar {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 50;
+      width: var(--sidebar-width);
+      height: 100vh;
+      background: var(--puc-wine);
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: width 0.2s ease, transform 0.2s ease;
+    }
+
+    .sidebar-orb-rose {
+      pointer-events: none;
+      position: absolute;
+      right: -40px;
+      top: -40px;
+      width: 128px;
+      height: 128px;
+      border-radius: 9999px;
+      background: rgba(255, 0, 73, 0.20);
+      filter: blur(1px);
+    }
+
+    .sidebar-orb-purple {
+      pointer-events: none;
+      position: absolute;
+      left: -32px;
+      bottom: 96px;
+      width: 96px;
+      height: 96px;
+      border-radius: 9999px;
+      background: rgba(145, 77, 245, 0.20);
+    }
+
+    .brand-area {
+      position: relative;
+      height: 144px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+      transition: height 0.2s ease;
+    }
+
+    .app.sidebar-collapsed .brand-area {
+      height: 96px;
+    }
+
+    .brand-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+    }
+
+    .logo-full {
+      width: 88px;
+      height: 112px;
+      object-fit: contain;
+      filter: brightness(0) invert(1);
+      display: block;
+    }
+
+    .logo-compact {
+      width: 40px;
+      height: 40px;
+      object-fit: contain;
+      filter: brightness(0) invert(1);
+      display: none;
+    }
+
+    .app.sidebar-collapsed .logo-full {
+      display: none;
+    }
+
+    .app.sidebar-collapsed .logo-compact {
+      display: block;
+    }
+
+    .collapse-btn {
+      position: absolute;
+      right: 12px;
+      top: 12px;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      background: var(--puc-wine-dark);
+      color: rgba(255, 255, 255, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .collapse-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .app.sidebar-collapsed .collapse-btn {
+      top: auto;
+      bottom: 4px;
+    }
+
+    .mobile-close-btn {
+      display: none;
+      position: absolute;
+      right: 12px;
+      top: 12px;
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.85);
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .mobile-close-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    /* Navigation */
+    .side-nav {
+      position: relative;
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-label {
+      margin: 0;
+      padding: 0 10px 4px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.60);
+    }
+
+    .app.sidebar-collapsed .nav-label {
+      display: none;
+    }
+
+    .nav-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 40px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      color: rgba(255, 255, 255, 0.85);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.10);
+      color: #FFFFFF;
+    }
+
+    .nav-item.active {
+      background: #FFFFFF;
+      color: var(--puc-wine);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10);
+    }
+
+    .nav-item.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 8px;
+      bottom: 8px;
+      width: 4px;
+      border-radius: 0 9999px 9999px 0;
+      background: var(--puc-rose);
+    }
+
+    .nav-item i {
+      font-size: 16px;
+      width: 16px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .nav-item span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nav-badge {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 20px;
+      min-width: 20px;
+      padding: 0 6px;
+      border-radius: 9999px;
+      background: var(--puc-rose);
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .app.sidebar-collapsed .nav-item {
+      justify-content: center;
+      padding: 8px;
+    }
+
+    .app.sidebar-collapsed .nav-item span,
+    .app.sidebar-collapsed .nav-badge {
+      display: none;
+    }
+
+    /* Sidebar Footer */
+    .side-bottom {
+      position: relative;
+      border-top: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 12px;
+    }
+
+    .profile-card {
+      border-radius: 12px;
+      background: rgba(103, 7, 43, 0.70);
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .profile-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      background: var(--puc-purple);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .profile-meta {
+      min-width: 0;
+    }
+
+    .profile-meta strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #FFFFFF;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .profile-meta small {
+      display: block;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.70);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .app.sidebar-collapsed .profile-card {
+      padding: 6px;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.10);
+    }
+
+    .app.sidebar-collapsed .profile-meta {
+      display: none;
+    }
+
+    /* Content Area */
+    .content-wrap {
+      flex: 1;
+      min-width: 0;
+      padding-left: var(--sidebar-width);
+      display: flex;
+      flex-direction: column;
+      transition: padding-left 0.2s ease;
+    }
+
+    /* Sticky Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      height: 64px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(4px);
+      border-bottom: 1px solid var(--puc-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 32px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .mobile-menu-btn {
+      display: none;
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+      border-radius: 12px;
+      border: 1px solid var(--puc-border);
+      background: #FFFFFF;
+      color: var(--puc-ink);
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .mobile-menu-btn:hover {
+      background: var(--puc-surface);
+    }
+
+    .page-meta {
+      min-width: 0;
+    }
+
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--puc-muted);
+      line-height: 1.2;
+    }
+
+    .breadcrumb b {
+      color: var(--puc-wine);
+      font-weight: 600;
+    }
+
+    .page-heading {
+      margin: 2px 0 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--puc-ink);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box i {
+      position: absolute;
+      left: 12px;
+      font-size: 15px;
+      color: var(--puc-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      height: 36px;
+      width: 256px;
+      border-radius: 12px;
+      border: 1px solid var(--puc-border);
+      background: var(--puc-surface);
+      padding: 0 12px 0 36px;
+      font-size: 13px;
+      color: var(--puc-ink);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .search-input::placeholder {
+      color: var(--puc-muted);
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--puc-purple);
+      background: #FFFFFF;
+    }
+
+    .icon-btn {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      border: 1px solid var(--puc-border);
+      background: #FFFFFF;
+      color: var(--puc-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--puc-surface);
+    }
+
+    .icon-badge {
+      position: absolute;
+      right: -4px;
+      top: -4px;
+      height: 16px;
+      min-width: 16px;
+      padding: 0 4px;
+      border-radius: 9999px;
+      background: var(--puc-rose);
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .user-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px 4px 6px;
+      border-radius: 12px;
+      border: 1px solid var(--puc-border);
+      background: #FFFFFF;
+      color: var(--puc-ink);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background-color 0.15s ease;
+    }
+
+    .user-pill:hover {
+      background: var(--puc-surface);
+    }
+
+    .user-pill-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--puc-wine);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Main Container */
+    .main {
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 24px 32px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .demo-caption {
+      margin: 0;
+      font-size: 13px;
+      color: var(--puc-muted);
+    }
+
+    /* Institutional Hero Banner */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius-card);
+      background: var(--puc-wine);
+      color: #FFFFFF;
+      padding: 20px 24px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .hero-orb-rose {
+      pointer-events: none;
+      position: absolute;
+      right: -40px;
+      top: -40px;
+      width: 144px;
+      height: 144px;
+      border-radius: 9999px;
+      background: rgba(255, 0, 73, 0.25);
+    }
+
+    .hero-orb-purple {
+      pointer-events: none;
+      position: absolute;
+      right: 96px;
+      bottom: -48px;
+      width: 112px;
+      height: 112px;
+      border-radius: 9999px;
+      background: rgba(145, 77, 245, 0.30);
+    }
+
+    .hero-inner {
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hero-subtitle {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.80);
+    }
+
+    .hero-title {
+      margin: 4px 0 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .hero-slogan {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--puc-rose-soft);
+    }
+
+    /* Cards & Panels */
+    .panel {
+      background: var(--puc-card);
+      border: 1px solid var(--puc-border);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 20px;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--puc-border);
+      padding-bottom: 16px;
+      margin-bottom: 16px;
+    }
+
+    .panel-head.no-border {
+      border-bottom: 0;
+      padding-bottom: 0;
+      margin-bottom: 0;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .title-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: rgba(133, 10, 56, 0.10);
+      color: var(--puc-wine);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .title-icon.ai {
+      background: var(--puc-purple-soft);
+      color: var(--puc-purple);
+    }
+
+    .panel h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--puc-ink);
+    }
+
+    .panel-head p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--puc-muted);
+    }
+
+    /* Pills & Semantic Status Badges */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: var(--puc-rose-soft);
+      color: var(--puc-wine);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .pill.ai {
+      background: var(--puc-purple-soft);
+      color: var(--puc-purple);
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 10px;
+      border-radius: 9999px;
+      border: 1px solid transparent;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status.neutral {
+      background: var(--puc-neutral-bg);
+      color: var(--puc-neutral);
+      border-color: rgba(112, 102, 117, 0.20);
+    }
+
+    .status.green {
+      background: var(--puc-success-bg);
+      color: var(--puc-success);
+      border-color: rgba(22, 131, 75, 0.20);
+    }
+
+    .status.amber {
+      background: var(--puc-warning-bg);
+      color: var(--puc-warning);
+      border-color: rgba(183, 121, 31, 0.20);
+    }
+
+    .status.danger {
+      background: var(--puc-danger-bg);
+      color: var(--puc-danger);
+      border-color: rgba(180, 35, 50, 0.20);
+    }
+
+    /* Buttons */
+    .primary-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 18px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--puc-wine);
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .primary-btn:hover {
+      background: var(--puc-wine-dark);
+    }
+
+    .primary-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .secondary-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 0 14px;
+      border: 1px solid var(--puc-border);
+      border-radius: 12px;
+      background: #FFFFFF;
+      color: var(--puc-ink);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .secondary-btn:hover {
+      background: var(--puc-surface);
+      border-color: var(--puc-wine);
+      color: var(--puc-wine);
+    }
+
+    /* Summary KPI Grid */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .summary-card {
+      background: var(--puc-surface);
+      border: 1px solid var(--puc-border);
+      border-radius: 12px;
+      padding: 16px;
+      transition: box-shadow 0.15s ease;
+    }
+
+    .summary-card:hover {
+      box-shadow: var(--shadow-card);
+    }
+
+    .summary-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--puc-muted);
+    }
+
+    .summary-value {
+      display: block;
+      margin: 10px 0 4px;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--puc-ink);
+    }
+
+    .summary-note {
+      display: block;
+      font-size: 11px;
+      color: var(--puc-muted);
+    }
+
+    /* Discipline Cards Grid (inspired by FrequenciaPorDisciplina.tsx) */
+    .disciplines-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .discipline-card {
+      border-radius: 12px;
+      border: 1px solid var(--puc-border);
+      background: var(--puc-surface);
+      padding: 16px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .discipline-card:hover {
+      border-color: rgba(133, 10, 56, 0.30);
+    }
+
+    .discipline-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .discipline-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .discipline-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+    }
+
+    .discipline-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--puc-ink);
+    }
+
+    .discipline-meta {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--puc-muted);
+    }
+
+    .discipline-side {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .discipline-grade {
+      display: block;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--puc-ink);
+      margin-bottom: 4px;
+    }
+
+    .progress-track {
+      position: relative;
+      height: 10px;
+      width: 100%;
+      margin-top: 12px;
+      border-radius: 9999px;
+      background: var(--puc-border);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 9999px;
+      background: var(--puc-success);
+      transition: width 0.25s ease;
+    }
+
+    .progress-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 75%;
+      width: 2px;
+      background: rgba(41, 35, 46, 0.65);
+    }
+
+    .discipline-footer {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .discipline-freq-ok {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 500;
+      color: var(--puc-success);
+    }
+
+    .discipline-min-note {
+      font-size: 11px;
+      color: var(--puc-muted);
+    }
+
+    /* Calendar */
+    .calendar-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .month-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .month-control h3 {
+      margin: 0;
+      min-width: 170px;
+      text-align: center;
+      font-size: 15px;
+      font-weight: 700;
+      text-transform: capitalize;
+      color: var(--puc-ink);
+    }
+
+    .month-button {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      border: 1px solid var(--puc-border);
+      background: #FFFFFF;
+      color: var(--puc-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .month-button:hover {
+      background: var(--puc-surface);
+      border-color: var(--puc-wine);
+      color: var(--puc-wine);
+    }
+
+    .calendar-months {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .month-jump-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 9999px;
+      border: 1px solid var(--puc-border);
+      background: var(--puc-surface);
+      color: var(--puc-ink);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: capitalize;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .month-jump-btn:hover {
+      border-color: var(--puc-wine);
+      color: var(--puc-wine);
+    }
+
+    .month-jump-btn.active {
+      background: var(--puc-wine);
+      border-color: var(--puc-wine);
+      color: #FFFFFF;
+    }
+
+    .undated-box {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--puc-border);
+      background: var(--puc-surface);
+    }
+
+    .undated-box h4 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--puc-ink);
+    }
+
+    .undated-list {
+      margin: 0;
+      padding-left: 18px;
+      display: grid;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--puc-muted);
+    }
+
+    .undated-list strong {
+      color: var(--puc-ink);
+    }
+
+    .calendar-shell {
+      border: 1px solid var(--puc-border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #FFFFFF;
+    }
+
+    .weekdays,
+    .month-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .weekdays {
+      background: var(--puc-surface);
+      border-bottom: 1px solid var(--puc-border);
+    }
+
+    .weekday {
+      padding: 10px 8px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--puc-muted);
+    }
+
+    .day {
+      min-height: 104px;
+      padding: 8px;
+      border-right: 1px solid var(--puc-border);
+      border-bottom: 1px solid var(--puc-border);
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .day:nth-child(7n) {
+      border-right: 0;
+    }
+
+    .day.other-month {
+      background: rgba(247, 245, 248, 0.55);
+      color: #B4AAB8;
+    }
+
+    .day.today {
+      background: rgba(133, 10, 56, 0.03);
+    }
+
+    .day-number {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--puc-ink);
+    }
+
+    .day.other-month .day-number {
+      color: #B4AAB8;
+    }
+
+    .day.today .day-number > span:first-child {
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background: var(--puc-wine);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .day-count {
+      padding: 1px 6px;
+      border-radius: 9999px;
+      background: var(--puc-rose-soft);
+      color: var(--puc-wine);
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .event-chip {
+      display: block;
+      width: 100%;
+      border: 0;
+      border-left: 3px solid var(--discipline-color);
+      border-radius: 6px;
+      background: var(--puc-surface);
+      color: var(--puc-ink);
+      padding: 5px 7px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: transform 0.1s ease, box-shadow 0.15s ease;
+    }
+
+    .event-chip:hover {
+      box-shadow: 0 2px 6px rgba(41, 35, 46, 0.12);
+      transform: translateY(-1px);
+    }
+
+    .event-chip small {
+      display: block;
+      margin-top: 1px;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--puc-muted);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      margin-top: 16px;
+      font-size: 12px;
+      color: var(--puc-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      display: inline-block;
+    }
+
+    .info-callout {
+      margin: 16px 0 0;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(183, 121, 31, 0.30);
+      background: var(--puc-warning-bg);
+      color: var(--puc-warning);
+      font-size: 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .info-callout i {
+      font-size: 15px;
+      margin-top: 1px;
+      flex-shrink: 0;
+    }
+
+    /* Modals */
+    .modal-wrap {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(41, 35, 46, 0.45);
+      backdrop-filter: blur(2px);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-wrap.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      background: #FFFFFF;
+      border: 1px solid var(--puc-border);
+      border-radius: var(--radius-card);
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(41, 35, 46, 0.22);
+    }
+
+    .modal.upload-modal {
+      max-width: 540px;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .modal-eyebrow {
+      margin: 0 0 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--puc-muted);
+    }
+
+    .modal-eyebrow.ai {
+      color: var(--puc-purple);
+    }
+
+    .modal h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--puc-ink);
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border: 1px solid var(--puc-border);
+      border-radius: 10px;
+      background: #FFFFFF;
+      color: var(--puc-muted);
+      font-size: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .modal-close:hover {
+      background: var(--puc-surface);
+      color: var(--puc-ink);
+    }
+
+    .detail-list {
+      display: grid;
+      gap: 12px;
+      margin: 20px 0 0;
+    }
+
+    .detail-row {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--puc-border);
+    }
+
+    .detail-row:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .detail-row dt {
+      font-size: 12px;
+      color: var(--puc-muted);
+    }
+
+    .detail-row dd {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--puc-ink);
+    }
+
+    .dropzone {
+      border: 1.5px dashed rgba(145, 77, 245, 0.45);
+      border-radius: 12px;
+      background: rgba(243, 236, 254, 0.35);
+      padding: 24px 16px;
+      text-align: center;
+      color: var(--puc-muted);
+      margin: 16px 0;
+    }
+
+    .dropzone i {
+      font-size: 28px;
+      color: var(--puc-purple);
+      display: inline-block;
+      margin-bottom: 8px;
+    }
+
+    .dropzone b {
+      display: block;
+      color: var(--puc-ink);
+      margin-bottom: 4px;
+    }
+
+    .dropzone input {
+      display: block;
+      margin: 12px auto 0;
+      max-width: 100%;
+      font-size: 13px;
+    }
+
+    .result {
+      white-space: pre-wrap;
+      color: var(--puc-muted);
+      font-size: 12px;
+      max-height: 160px;
+      overflow: auto;
+      margin-top: 12px;
+    }
+
+    .result.error {
+      color: var(--puc-danger);
+    }
+
+    .result.success {
+      color: var(--puc-success);
+      font-weight: 600;
+    }
+
+    /* GitHub Import Form */
+    .github-form {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .github-input-wrap {
+      position: relative;
+      flex: 1 1 320px;
+      display: flex;
+      align-items: center;
+    }
+
+    .github-input-wrap i {
+      position: absolute;
+      left: 14px;
+      font-size: 16px;
+      color: var(--puc-purple);
+      pointer-events: none;
+    }
+
+    .github-input {
+      width: 100%;
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--puc-border);
+      background: var(--puc-surface);
+      padding: 0 14px 0 40px;
+      font-size: 14px;
+      color: var(--puc-ink);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .github-input::placeholder {
+      color: var(--puc-muted);
+    }
+
+    .github-input:focus {
+      outline: none;
+      border-color: var(--puc-purple);
+      background: #FFFFFF;
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1023px) {
+      .sidebar {
+        width: 260px;
+        transform: translateX(-100%);
+      }
+
+      .sidebar.mobile-open {
+        transform: translateX(0);
+      }
+
+      .collapse-btn {
+        display: none;
+      }
+
+      .mobile-close-btn {
+        display: flex;
+      }
+
+      .content-wrap {
+        padding-left: 0;
+      }
+
+      .mobile-menu-btn {
+        display: inline-flex;
+      }
+
+      .topbar {
+        padding: 0 16px;
+      }
+
+      .main {
+        padding: 20px 16px 40px;
+      }
+
+      .summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .disciplines-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 767px) {
+      .search-box {
+        display: none;
+      }
+
+      .user-pill-name {
+        display: none;
+      }
+
+      .calendar-shell {
+        overflow-x: auto;
+      }
+
+      .weekdays,
+      .month-grid {
+        min-width: 640px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-title {
+        font-size: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app-shell">
+    <div class="mobile-backdrop" id="mobile-backdrop" aria-hidden="true"></div>
+
+    <aside class="sidebar" id="sidebar" aria-label="Menu principal">
+      <div class="sidebar-orb-rose" aria-hidden="true"></div>
+      <div class="sidebar-orb-purple" aria-hidden="true"></div>
+
+      <div class="brand-area">
+        <a href="#inicio" class="brand-link" aria-label="PUCPR — início">
+          <img src="/images/pucpr-logo-transparent.png" alt="PUCPR — Grupo Marista" class="logo-full">
+          <img src="/images/pucpr-icon.png" alt="Brasão da PUCPR" class="logo-compact">
+        </a>
+        <button type="button" class="collapse-btn" id="collapse-sidebar" aria-label="Recolher barra lateral">
+          <i class="icon icon-chevron-left" id="collapse-icon"></i>
+        </button>
+        <button type="button" class="mobile-close-btn" id="close-mobile-menu" aria-label="Fechar menu">
+          <i class="icon icon-x"></i>
+        </button>
+      </div>
+
+      <nav class="side-nav">
+        <div class="nav-group">
+          <p class="nav-label">Acadêmico</p>
+          <a class="nav-item active" href="#inicio" title="Visão geral">
+            <i class="icon icon-layout-dashboard" aria-hidden="true"></i>
+            <span>Visão geral</span>
+          </a>
+          <a class="nav-item" href="#resumo" title="Disciplinas">
+            <i class="icon icon-book-open" aria-hidden="true"></i>
+            <span>Disciplinas</span>
+          </a>
+          <a class="nav-item" href="#calendario" title="Agenda">
+            <i class="icon icon-calendar-days" aria-hidden="true"></i>
+            <span>Agenda</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <p class="nav-label">Recursos</p>
+          <a class="nav-item" href="#importar" title="Importar planos (PDF)">
+            <i class="icon icon-sparkles" aria-hidden="true"></i>
+            <span>Análise com IA</span>
+          </a>
+          <a class="nav-item" href="#inicio" title="Perfil e notificações">
+            <i class="icon icon-user-round" aria-hidden="true"></i>
+            <span>Perfil e notificações</span>
+            <span class="nav-badge" id="sidebar-alert-badge">0</span>
+          </a>
+        </div>
+      </nav>
+
+      <div class="side-bottom">
+        <div class="profile-card">
+          <div class="profile-avatar">IR</div>
+          <div class="profile-meta">
+            <strong>Isaque</strong>
+            <small>Visão Aluno (Demo)</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="content-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="open-mobile-menu" aria-label="Abrir menu lateral">
+            <i class="icon icon-menu"></i>
+          </button>
+          <div class="page-meta">
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+              <span>Início</span>
+              <i class="icon icon-chevron-right" aria-hidden="true"></i>
+              <b>Visão geral</b>
+            </nav>
+            <h1 class="page-heading">Painel do aluno</h1>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <div class="search-box">
+            <i class="icon icon-search" aria-hidden="true"></i>
+            <input
+              type="search"
+              id="discipline-search"
+              class="search-input"
+              placeholder="Buscar disciplina ou avaliação..."
+              aria-label="Pesquisar disciplina ou avaliação"
+            >
+          </div>
+
+          <button type="button" class="icon-btn" id="header-alert-btn" aria-label="Notificações">
+            <i class="icon icon-bell" aria-hidden="true"></i>
+            <span class="icon-badge" id="header-alert-badge">0</span>
+          </button>
+
+          <a href="#inicio" class="user-pill" aria-label="Meu perfil">
+            <span class="user-pill-avatar">IR</span>
+            <span class="user-pill-name">Isaque</span>
+          </a>
+        </div>
+      </header>
+
+      <main class="main" id="inicio">
+        <p class="demo-caption">Demonstração · dados fictícios de arquivos locais</p>
+
+        <!-- Banner Institucional PUCPR -->
+        <section class="hero" aria-label="Identificação do aluno">
+          <div class="hero-orb-rose" aria-hidden="true"></div>
+          <div class="hero-orb-purple" aria-hidden="true"></div>
+          <div class="hero-inner">
+            <div>
+              <p class="hero-subtitle">Sistemas de Informação — PUCPR · 2026 / 3º Semestre</p>
+              <h2 class="hero-title">Olá, Isaque!</h2>
+            </div>
+            <p class="hero-slogan">Menos burocracia, mais aprendizado.</p>
+          </div>
+        </section>
+
+        <!-- Sincronizar Planos do GitHub via Gemini -->
+        <section class="panel" id="importar" aria-labelledby="titulo-importar">
+          <div class="panel-head no-border">
+            <div class="panel-title">
+              <div class="title-icon ai">
+                <i class="icon icon-sparkles" aria-hidden="true"></i>
+              </div>
+              <div>
+                <h2 id="titulo-importar">Importar dados acadêmicos do GitHub</h2>
+                <p>Informe um repositório público do GitHub para puxar planos de ensino (PDF), notas e frequências (JSON/CSV) via API do Gemini.</p>
+              </div>
+            </div>
+            <span class="pill ai"><i class="icon icon-git-branch" aria-hidden="true"></i> GitHub + Gemini</span>
+          </div>
+
+          <form class="github-form" id="github-form">
+            <div class="github-input-wrap">
+              <i class="icon icon-link" aria-hidden="true"></i>
+              <input
+                type="text"
+                id="github-repo-url"
+                name="repoUrl"
+                class="github-input"
+                placeholder="https://github.com/usuario/repositorio (ou pasta/arquivo .pdf)"
+                aria-label="URL do repositório do GitHub"
+                required
+              >
+            </div>
+            <button type="submit" class="primary-btn" id="submit-github">
+              <i class="icon icon-download" aria-hidden="true"></i>
+              <span>Importar do GitHub</span>
+            </button>
+          </form>
+          <div class="result" id="github-result" role="status" aria-live="polite"></div>
+        </section>
+
+        <!-- Resumo Acadêmico -->
+        <section class="panel" id="resumo" aria-labelledby="titulo-resumo">
+          <div class="panel-head">
+            <div class="panel-title">
+              <div class="title-icon">
+                <i class="icon icon-chart-no-axes-combined" aria-hidden="true"></i>
+              </div>
+              <div>
+                <h2 id="titulo-resumo">Resumo acadêmico</h2>
+                <p id="summary-description">Desempenho consolidado das disciplinas cadastradas.</p>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <span class="pill" id="summary-pill">0 disciplinas</span>
+              <button type="button" class="secondary-btn" id="clear-disciplines" style="display: none;">
+                <i class="icon icon-trash-2" aria-hidden="true"></i>
+                <span>Limpar disciplinas</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="summary-grid">
+            <article class="summary-card">
+              <div class="summary-label">
+                <span>Média atual</span>
+                <span class="status neutral" id="avg-grade-status"><i class="icon icon-minus" aria-hidden="true"></i> Sem notas</span>
+              </div>
+              <strong class="summary-value" id="avg-grade-value">—</strong>
+              <span class="summary-note" id="avg-grade-note">Importe notas do repositório</span>
+            </article>
+
+            <article class="summary-card">
+              <div class="summary-label">
+                <span>Frequência</span>
+                <span class="status neutral" id="avg-freq-status"><i class="icon icon-minus" aria-hidden="true"></i> Sem dados</span>
+              </div>
+              <strong class="summary-value" id="avg-freq-value">—</strong>
+              <span class="summary-note" id="avg-freq-note">Mínimo exigido: 75%</span>
+            </article>
+
+            <article class="summary-card">
+              <div class="summary-label">
+                <span>Média para aprovação</span>
+                <span class="status neutral"><i class="icon icon-target" aria-hidden="true"></i> Meta</span>
+              </div>
+              <strong class="summary-value" id="target-grade-value">7,0</strong>
+              <span class="summary-note">Critério identificado no plano</span>
+            </article>
+
+            <article class="summary-card">
+              <div class="summary-label">
+                <span>Avaliações</span>
+                <span class="status amber"><i class="icon icon-clock-3" aria-hidden="true"></i> A fazer</span>
+              </div>
+              <strong class="summary-value" id="pending-count">0</strong>
+              <span class="summary-note" id="pending-note">atividades sem nota</span>
+            </article>
+          </div>
+
+          <div class="disciplines-grid" id="disciplines-grid"></div>
+
+          <div class="info-callout">
+            <i class="icon icon-info" aria-hidden="true"></i>
+            <span>A média e a situação serão projetadas quando as notas forem informadas. O calendário usa somente datas e pesos encontrados no plano de ensino.</span>
+          </div>
+        </section>
+
+        <!-- Calendário de Avaliações -->
+        <section class="panel" id="calendario" aria-labelledby="titulo-calendario">
+          <div class="panel-head">
+            <div class="panel-title">
+              <div class="title-icon">
+                <i class="icon icon-calendar-days" aria-hidden="true"></i>
+              </div>
+              <div>
+                <h2 id="titulo-calendario">Calendário de avaliações</h2>
+                <p id="calendar-description">Datas identificadas nos planos de ensino cadastrados.</p>
+              </div>
+            </div>
+            <span class="pill" id="calendar-pill">1 disciplina cadastrada</span>
+          </div>
+
+          <div class="calendar-toolbar">
+            <div class="month-control">
+              <button type="button" class="month-button" id="previous-month" aria-label="Mês anterior">
+                <i class="icon icon-chevron-left"></i>
+              </button>
+              <h3 id="month-label"></h3>
+              <button type="button" class="month-button" id="next-month" aria-label="Próximo mês">
+                <i class="icon icon-chevron-right"></i>
+              </button>
+            </div>
+            <button type="button" class="secondary-btn" id="today-button">Hoje</button>
+          </div>
+
+          <div class="calendar-months" id="calendar-months"></div>
+
+          <div class="calendar-shell">
+            <div class="weekdays">
+              <div class="weekday">Dom</div>
+              <div class="weekday">Seg</div>
+              <div class="weekday">Ter</div>
+              <div class="weekday">Qua</div>
+              <div class="weekday">Qui</div>
+              <div class="weekday">Sex</div>
+              <div class="weekday">Sáb</div>
+            </div>
+            <div class="month-grid" id="month-grid"></div>
+          </div>
+
+          <div class="legend" id="calendar-legend"></div>
+
+          <div class="undated-box" id="undated-box" style="display: none;"></div>
+
+          <div class="info-callout">
+            <i class="icon icon-info" aria-hidden="true"></i>
+            <span>Datas e pesos exibidos somente quando identificados no plano de ensino. A análise não inventa informações ausentes.</span>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal de Detalhes da Avaliação -->
+  <div class="modal-wrap" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <p class="modal-eyebrow">Detalhes da avaliação</p>
+          <h2 id="detail-title">Avaliação</h2>
+        </div>
+        <button type="button" class="modal-close" id="close-detail" aria-label="Fechar">×</button>
+      </div>
+      <dl class="detail-list">
+        <div class="detail-row">
+          <dt>Disciplina</dt>
+          <dd id="detail-discipline">Programação Orientada a Objetos</dd>
+        </div>
+        <div class="detail-row">
+          <dt>Resultado</dt>
+          <dd id="detail-ra">—</dd>
+        </div>
+        <div class="detail-row">
+          <dt>Data</dt>
+          <dd id="detail-date">—</dd>
+        </div>
+        <div class="detail-row">
+          <dt>Peso</dt>
+          <dd id="detail-weight">—</dd>
+        </div>
+        <div class="detail-row">
+          <dt>Nota</dt>
+          <dd id="detail-grade">Ainda não lançada</dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_PLANS = "pucpr-disciplinas";
+      const STORAGE_EVENTS = "pucpr-avaliacoes";
+      const STORAGE_ACTIVE = "pucpr-disciplina";
+      const STORAGE_RESET_FLAG = "pucpr-cleared-v1";
+
+      const DISCIPLINE_COLORS = {
+        "Programação Orientada a Objetos": "#850A38",
+        "Banco de Dados": "#B96025",
+        "Python / IA": "#2563EB",
+        "Engenharia de Software": "#16836B",
+        "Matemática": "#914DF5",
+      };
+
+      const PALETTE = ["#850A38", "#914DF5", "#16834B", "#B7791F", "#2563EB", "#FF0049"];
+
+      if (!localStorage.getItem(STORAGE_RESET_FLAG)) {
+        localStorage.removeItem(STORAGE_PLANS);
+        localStorage.removeItem(STORAGE_EVENTS);
+        localStorage.removeItem(STORAGE_ACTIVE);
+        localStorage.setItem(STORAGE_RESET_FLAG, "1");
+      }
+
+      function normalizeMojibake(text) {
+        if (typeof text !== "string") return "";
+        if (!/[\u00C3\u00C2\u00E2]/.test(text)) return text;
+        try {
+          const bytes = Uint8Array.from(text, (ch) => ch.charCodeAt(0) & 0xff);
+          const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          return decoded;
+        } catch {
+          return text;
+        }
+      }
+
+      function asText(value, fallback = "") {
+        if (value == null) return fallback;
+        if (typeof value === "string") {
+          const clean = normalizeMojibake(value).trim();
+          if (!clean || /^\[object\s+[^\]]+\]$/i.test(clean)) return fallback;
+          return clean;
+        }
+        if (typeof value === "number" || typeof value === "boolean") {
+          return String(value);
+        }
+        if (Array.isArray(value)) {
+          const joined = value.map((v) => asText(v, "")).filter(Boolean).join(" · ");
+          return joined || fallback;
+        }
+        if (typeof value === "object") {
+          const preferred = [
+            value.nome,
+            value.titulo,
+            value.name,
+            value.label,
+            value.disciplina,
+            value.codigo,
+            value.descricao,
+            value.message,
+            value.detail,
+            value.valor,
+          ];
+          for (const candidate of preferred) {
+            const text = asText(candidate, "");
+            if (text) return text;
+          }
+          for (const v of Object.values(value)) {
+            const text = asText(v, "");
+            if (text) return text;
+          }
+        }
+        return fallback;
+      }
+
+      function parseWeight(peso) {
+        if (peso == null) return null;
+        if (typeof peso === "number") return Number.isFinite(peso) ? peso : null;
+        if (typeof peso === "object") return parseWeight(peso.valor ?? peso.peso ?? peso.value);
+        const raw = String(peso).replace(",", ".").replace("%", "").trim();
+        const num = Number(raw);
+        return Number.isFinite(num) ? num : null;
+      }
+
+      const PT_MONTHS = {
+        jan: 1, janeiro: 1,
+        fev: 2, fevereiro: 2,
+        mar: 3, marco: 3, "março": 3,
+        abr: 4, abril: 4,
+        mai: 5, maio: 5,
+        jun: 6, junho: 6,
+        jul: 7, julho: 7,
+        ago: 8, agosto: 8,
+        set: 9, setembro: 9,
+        out: 10, outubro: 10,
+        nov: 11, novembro: 11,
+        dez: 12, dezembro: 12,
+      };
+
+      function buildIso(year, month, day) {
+        const y = Number(year);
+        const m = Number(month);
+        const d = Number(day);
+        if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return "";
+        if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return "";
+        const check = new Date(y, m - 1, d);
+        if (check.getFullYear() !== y || check.getMonth() !== m - 1 || check.getDate() !== d) return "";
+        return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      }
+
+      function asIsoDate(value) {
+        const str = asText(value, "");
+        if (!str) return "";
+
+        const isoMatch = str.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (isoMatch) {
+          const parsed = buildIso(isoMatch[1], isoMatch[2], isoMatch[3]);
+          if (parsed) return parsed;
+        }
+
+        const brMatch = str.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+        if (brMatch) {
+          const year = brMatch[3].length === 2 ? `20${brMatch[3]}` : brMatch[3];
+          const parsed = buildIso(year, brMatch[2], brMatch[1]);
+          if (parsed) return parsed;
+        }
+
+        const ptMatch = str
+          .toLowerCase()
+          .match(/(\d{1,2})\s*(?:de\s+|\/|-)?\s*([a-zç]+)\.?\s*(?:de\s+|\/|-)?\s*(\d{4})/);
+        if (ptMatch && PT_MONTHS[ptMatch[2]]) {
+          const parsed = buildIso(ptMatch[3], PT_MONTHS[ptMatch[2]], ptMatch[1]);
+          if (parsed) return parsed;
+        }
+
+        const shortBr = str.match(/\b(\d{1,2})\/(\d{1,2})\b/);
+        if (shortBr) {
+          const parsed = buildIso(new Date().getFullYear(), shortBr[2], shortBr[1]);
+          if (parsed) return parsed;
+        }
+
+        return "";
+      }
+
+      function getDisciplineColor(name, index = 0) {
+        return DISCIPLINE_COLORS[name] || PALETTE[index % PALETTE.length];
+      }
+
+      function escapeHtml(value) {
+        return asText(value, "").replace(/[&<>"']/g, (ch) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#039;",
+        }[ch]));
+      }
+
+      function formatDateBR(iso) {
+        const clean = asIsoDate(iso);
+        const [y, m, d] = clean.split("-").map(Number);
+        if (!y || !m || !d) return "Não informado";
+        return new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" }).format(new Date(y, m - 1, d));
+      }
+
+      function formatWeight(peso) {
+        const num = parseWeight(peso);
+        if (num == null || num === 0) return "Sem peso na nota";
+        const pct = num <= 1 ? num * 100 : num;
+        return `Peso ${Math.round(pct)}%`;
+      }
+
+      function shortEventName(ev) {
+        const nome = asText(ev?.nome, "Atividade");
+        const explicitRa = asText(ev?.ra, "");
+        const matchedRa = (nome.match(/RA\d+|PjBL/i) || [])[0] || "";
+        const ra = explicitRa && explicitRa !== "Avaliação" && explicitRa !== "Atividade" ? explicitRa : matchedRa;
+        const clean = nome
+          .replace(/Avaliação Somativa \d+ \([^)]*\)\s*-\s*/i, "")
+          .replace(/\s*\([^)]*\)/g, "")
+          .replace(/\s+-\s+.*/, "")
+          .trim();
+        if (ra) {
+          if (!clean || clean.toLowerCase() === ra.toLowerCase()) return ra;
+          return `${ra} · ${clean.slice(0, 22)}`;
+        }
+        return (clean || nome).slice(0, 28);
+      }
+
+      function sanitizeEvent(ev, fallbackDiscipline) {
+        const nome = asText(ev?.nome ?? ev?.titulo, "Atividade");
+        const disciplina = asText(ev?.disciplina, fallbackDiscipline || "Disciplina");
+        const tipo = asText(ev?.tipo, "");
+        const matchedRa = (nome.match(/RA\d+|PjBL/i) || [])[0] || "";
+        const ra = asText(ev?.ra, "") || matchedRa || (tipo === "atividade" ? "Atividade" : "Avaliação");
+        const data = asIsoDate(ev?.data ?? ev?.dataISO);
+        const peso = parseWeight(ev?.peso);
+        const nota = parseWeight(ev?.nota);
+        return { nome, disciplina, ra, tipo, data, peso, nota };
+      }
+
+      function formatDecimalBR(value) {
+        if (value == null || !Number.isFinite(Number(value))) return "—";
+        return Number(value).toFixed(1).replace(".", ",");
+      }
+
+      function formatPercentBR(value) {
+        if (value == null || !Number.isFinite(Number(value))) return "—";
+        return `${Number(value).toFixed(1).replace(".", ",")}%`;
+      }
+
+      function computePlanAverage(plan) {
+        const explicit = parseWeight(plan.mediaAtual);
+        if (explicit != null) return explicit;
+        const graded = (plan.avaliacoes || []).filter((ev) => ev.nota != null);
+        if (!graded.length) return null;
+        let wSum = 0;
+        let wTotal = 0;
+        for (const ev of graded) {
+          if (ev.peso != null && ev.peso > 0) {
+            const w = ev.peso > 1 ? ev.peso / 100 : ev.peso;
+            wSum += ev.nota * w;
+            wTotal += w;
+          }
+        }
+        if (wTotal > 0) return Math.round((wSum / wTotal) * 10) / 10;
+        const avg = graded.reduce((sum, ev) => sum + ev.nota, 0) / graded.length;
+        return Math.round(avg * 10) / 10;
+      }
+
+      function computePlanAttendance(plan) {
+        const explicit = parseWeight(plan.frequenciaAtual);
+        if (explicit != null) {
+          const pct = explicit <= 1 && explicit > 0 ? explicit * 100 : explicit;
+          return Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10;
+        }
+        const min = parseWeight(plan.horasMinistradas);
+        const aus = parseWeight(plan.horasAusentes);
+        if (min != null && min > 0 && aus != null) {
+          return Math.round(Math.max(0, Math.min(100, ((min - aus) / min) * 100)) * 10) / 10;
+        }
+        return null;
+      }
+
+      function normalizeKey(text) {
+        return asText(text, "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/\b20\d{2}(?:[/-]\d{1,2})?\b/g, " ")
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim();
+      }
+
+      function normalizeSourceKey(fonte) {
+        const base = asText(fonte, "").split("/").pop() || "";
+        return base
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .trim();
+      }
+
+      function dedupeEvents(events) {
+        const seen = new Set();
+        const unique = [];
+        for (const ev of events) {
+          const key = `${ev.data || "sem-data"}|${normalizeKey(ev.nome)}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          unique.push(ev);
+        }
+        return unique;
+      }
+
+      function upsertPlan(list, incoming) {
+        const incomingDiscKey = normalizeKey(incoming.nome);
+        const incomingSrcKey = normalizeSourceKey(incoming.fonte);
+        const isSinglePdf = incomingSrcKey.endsWith(".pdf");
+        const cleanPlan = {
+          nome: incoming.nome,
+          codigo: asText(incoming.codigo, ""),
+          professor: asText(incoming.professor, ""),
+          turma: asText(incoming.turma, ""),
+          fonte: asText(incoming.fonte, ""),
+          cor: incoming.cor,
+          mediaParaAprovacao: parseWeight(incoming.mediaParaAprovacao) ?? 7,
+          mediaAtual: parseWeight(incoming.mediaAtual),
+          frequenciaAtual: parseWeight(incoming.frequenciaAtual),
+          frequenciaMinima: parseWeight(incoming.frequenciaMinima) ?? 75,
+          horasPrevistas: parseWeight(incoming.horasPrevistas),
+          horasMinistradas: parseWeight(incoming.horasMinistradas),
+          horasAusentes: parseWeight(incoming.horasAusentes),
+          avaliacoes: dedupeEvents(incoming.avaliacoes || []),
+        };
+
+        const idx = list.findIndex((existing) => {
+          const sameDisc = incomingDiscKey && normalizeKey(existing.nome) === incomingDiscKey;
+          const samePdfSrc = isSinglePdf && normalizeSourceKey(existing.fonte) === incomingSrcKey;
+          return sameDisc || samePdfSrc;
+        });
+
+        if (idx >= 0) {
+          const prev = list[idx];
+          cleanPlan.codigo = cleanPlan.codigo || prev.codigo || "";
+          cleanPlan.professor = cleanPlan.professor || prev.professor || "";
+          cleanPlan.turma = cleanPlan.turma || prev.turma || "";
+          cleanPlan.cor = incoming.cor || prev.cor;
+          cleanPlan.mediaAtual = cleanPlan.mediaAtual ?? prev.mediaAtual ?? null;
+          cleanPlan.frequenciaAtual = cleanPlan.frequenciaAtual ?? prev.frequenciaAtual ?? null;
+          cleanPlan.horasPrevistas = cleanPlan.horasPrevistas ?? prev.horasPrevistas ?? null;
+          cleanPlan.horasMinistradas = cleanPlan.horasMinistradas ?? prev.horasMinistradas ?? null;
+          cleanPlan.horasAusentes = cleanPlan.horasAusentes ?? prev.horasAusentes ?? null;
+          list[idx] = cleanPlan;
+        } else {
+          list.push(cleanPlan);
+        }
+        return list;
+      }
+
+      function loadPlans() {
+        let plans = null;
+        try {
+          plans = JSON.parse(localStorage.getItem(STORAGE_PLANS) || "null");
+        } catch {
+          plans = null;
+        }
+
+        if (!Array.isArray(plans) || !plans.length) {
+          savePlans([]);
+          return [];
+        }
+
+        const validPlans = [];
+        plans.forEach((plan, idx) => {
+          if (!plan || typeof plan !== "object") return;
+          const nome = asText(plan.nome, "");
+          if (!nome) return;
+          const cor = asText(plan.cor, "") || getDisciplineColor(nome, idx);
+          const fonte = asText(plan.fonte, "");
+          const avaliacoes = Array.isArray(plan.avaliacoes)
+            ? plan.avaliacoes.filter((ev) => ev && typeof ev === "object").map((ev) => sanitizeEvent(ev, nome))
+            : [];
+          upsertPlan(validPlans, {
+            nome,
+            codigo: plan.codigo,
+            professor: plan.professor,
+            turma: plan.turma,
+            fonte,
+            cor,
+            mediaParaAprovacao: plan.mediaParaAprovacao,
+            mediaAtual: plan.mediaAtual,
+            frequenciaAtual: plan.frequenciaAtual,
+            frequenciaMinima: plan.frequenciaMinima,
+            horasPrevistas: plan.horasPrevistas,
+            horasMinistradas: plan.horasMinistradas,
+            horasAusentes: plan.horasAusentes,
+            avaliacoes,
+          });
+        });
+
+        savePlans(validPlans);
+        return validPlans;
+      }
+
+      function savePlans(plans) {
+        const allEvents = plans.flatMap((p) => p.avaliacoes);
+        localStorage.setItem(STORAGE_PLANS, JSON.stringify(plans));
+        localStorage.setItem(STORAGE_EVENTS, JSON.stringify(allEvents));
+        if (plans.length) {
+          localStorage.setItem(STORAGE_ACTIVE, JSON.stringify(plans[plans.length - 1]));
+        } else {
+          localStorage.removeItem(STORAGE_ACTIVE);
+        }
+      }
+
+      // State
+      let plans = loadPlans();
+      let searchTerm = "";
+      const today = new Date();
+      let cursor = new Date(today.getFullYear(), today.getMonth(), 1);
+
+      function pickInitialMonth() {
+        const datedEvents = plans
+          .flatMap((p) => p.avaliacoes)
+          .filter((ev) => Boolean(ev.data))
+          .sort((a, b) => a.data.localeCompare(b.data));
+        if (!datedEvents.length) return;
+
+        const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const upcoming = datedEvents.find((ev) => new Date(`${ev.data}T00:00:00`) >= startOfToday);
+        const chosen = upcoming || datedEvents[datedEvents.length - 1];
+        const d = new Date(`${chosen.data}T00:00:00`);
+        cursor = new Date(d.getFullYear(), d.getMonth(), 1);
+      }
+
+      function getFilteredPlans() {
+        const term = searchTerm.trim().toLowerCase();
+        if (!term) return plans;
+        return plans
+          .map((plan) => {
+            const nameMatch = plan.nome.toLowerCase().includes(term);
+            const matchingEvents = plan.avaliacoes.filter(
+              (ev) =>
+                nameMatch ||
+                (ev.nome || "").toLowerCase().includes(term) ||
+                (ev.ra || "").toLowerCase().includes(term)
+            );
+            if (!nameMatch && !matchingEvents.length) return null;
+            return { ...plan, avaliacoes: nameMatch ? plan.avaliacoes : matchingEvents };
+          })
+          .filter(Boolean);
+      }
+
+      function renderSummary(visiblePlans) {
+        const allEvents = visiblePlans.flatMap((p) => p.avaliacoes);
+        const countDisc = visiblePlans.length;
+
+        document.getElementById("summary-description").textContent =
+          countDisc === 0
+            ? "Nenhuma disciplina cadastrada no momento."
+            : countDisc === 1
+              ? `Desempenho consolidado de ${visiblePlans[0].nome}.`
+              : `Desempenho consolidado das ${countDisc} disciplinas cadastradas.`;
+
+        document.getElementById("summary-pill").textContent =
+          `${countDisc} ${countDisc === 1 ? "disciplina" : "disciplinas"}`;
+
+        const clearBtn = document.getElementById("clear-disciplines");
+        if (clearBtn) {
+          clearBtn.style.display = plans.length > 0 ? "inline-flex" : "none";
+        }
+
+        // KPI 1: Média atual
+        const averages = visiblePlans.map(computePlanAverage).filter((v) => v != null);
+        const avgGradeEl = document.getElementById("avg-grade-value");
+        const avgGradeStatus = document.getElementById("avg-grade-status");
+        const avgGradeNote = document.getElementById("avg-grade-note");
+        if (averages.length) {
+          const overallAvg = Math.round((averages.reduce((a, b) => a + b, 0) / averages.length) * 10) / 10;
+          avgGradeEl.textContent = formatDecimalBR(overallAvg);
+          if (overallAvg >= 7) {
+            avgGradeStatus.className = "status green";
+            avgGradeStatus.innerHTML = '<i class="icon icon-check" aria-hidden="true"></i> Satisfatório';
+          } else if (overallAvg >= 4) {
+            avgGradeStatus.className = "status amber";
+            avgGradeStatus.innerHTML = '<i class="icon icon-alert-triangle" aria-hidden="true"></i> Atenção';
+          } else {
+            avgGradeStatus.className = "status danger";
+            avgGradeStatus.innerHTML = '<i class="icon icon-alert-circle" aria-hidden="true"></i> Em risco';
+          }
+          avgGradeNote.textContent = `Baseado em ${averages.length} ${averages.length === 1 ? "disciplina com notas" : "disciplinas com notas"}`;
+        } else {
+          avgGradeEl.textContent = "—";
+          avgGradeStatus.className = "status neutral";
+          avgGradeStatus.innerHTML = '<i class="icon icon-minus" aria-hidden="true"></i> Sem notas';
+          avgGradeNote.textContent = "Importe notas do repositório";
+        }
+
+        // KPI 2: Frequência
+        const freqs = visiblePlans.map(computePlanAttendance).filter((v) => v != null);
+        const avgFreqEl = document.getElementById("avg-freq-value");
+        const avgFreqStatus = document.getElementById("avg-freq-status");
+        const avgFreqNote = document.getElementById("avg-freq-note");
+        if (freqs.length) {
+          const overallFreq = Math.round((freqs.reduce((a, b) => a + b, 0) / freqs.length) * 10) / 10;
+          avgFreqEl.textContent = formatPercentBR(overallFreq);
+          if (overallFreq >= 75) {
+            avgFreqStatus.className = "status green";
+            avgFreqStatus.innerHTML = '<i class="icon icon-check" aria-hidden="true"></i> Regular';
+          } else {
+            avgFreqStatus.className = "status danger";
+            avgFreqStatus.innerHTML = '<i class="icon icon-alert-circle" aria-hidden="true"></i> Abaixo do mínimo';
+          }
+          avgFreqNote.textContent = `Média de ${freqs.length} ${freqs.length === 1 ? "disciplina" : "disciplinas"} · mínimo: 75%`;
+        } else {
+          avgFreqEl.textContent = "—";
+          avgFreqStatus.className = "status neutral";
+          avgFreqStatus.innerHTML = '<i class="icon icon-minus" aria-hidden="true"></i> Sem dados';
+          avgFreqNote.textContent = "Mínimo exigido: 75%";
+        }
+
+        // KPI 3: Meta
+        const targetMeta = visiblePlans.find((p) => p.mediaParaAprovacao != null)?.mediaParaAprovacao ?? 7;
+        document.getElementById("target-grade-value").textContent = formatDecimalBR(targetMeta);
+
+        // Update notification badges across sidebar and topbar based on real alerts
+        const alertCount = visiblePlans.reduce((count, plan) => {
+          const media = computePlanAverage(plan);
+          const freq = computePlanAttendance(plan);
+          const meta = plan.mediaParaAprovacao ?? 7;
+          const minFreq = plan.frequenciaMinima ?? 75;
+          let alerts = 0;
+          if (media != null && media < meta) alerts++;
+          if (freq != null && freq < minFreq + 5) alerts++;
+          return count + alerts;
+        }, 0);
+        const sideBadge = document.getElementById("sidebar-alert-badge");
+        const topBadge = document.getElementById("header-alert-badge");
+        if (sideBadge) {
+          sideBadge.textContent = String(alertCount);
+          sideBadge.style.display = alertCount > 0 ? "inline-flex" : "none";
+        }
+        if (topBadge) {
+          topBadge.textContent = String(alertCount);
+          topBadge.style.display = alertCount > 0 ? "flex" : "none";
+        }
+
+        // KPI 4: Avaliações pendentes (sem nota)
+        const pendingEvents = allEvents.filter((ev) => ev.nota == null);
+        const gradedEvents = allEvents.filter((ev) => ev.nota != null);
+        document.getElementById("pending-count").textContent = String(pendingEvents.length);
+        document.getElementById("pending-note").textContent = gradedEvents.length
+          ? `${gradedEvents.length} já com nota lançada`
+          : "atividades sem nota";
+
+        const grid = document.getElementById("disciplines-grid");
+        if (!visiblePlans.length) {
+          const msg = searchTerm.trim()
+            ? `Nenhuma disciplina encontrada para "${escapeHtml(searchTerm)}".`
+            : "Nenhuma disciplina cadastrada. Informe um repositório do GitHub acima para importar planos, notas e frequências via Gemini.";
+          grid.innerHTML = `<p style="color: var(--puc-muted); font-size: 13px; margin: 0; grid-column: 1 / -1;">${msg}</p>`;
+          return;
+        }
+
+        grid.innerHTML = visiblePlans
+          .map((plan) => {
+            const media = computePlanAverage(plan);
+            const freq = computePlanAttendance(plan);
+            const meta = plan.mediaParaAprovacao ?? 7;
+            const minFreq = plan.frequenciaMinima ?? 75;
+            const gradedCount = plan.avaliacoes.filter((ev) => ev.nota != null).length;
+
+            let gradeBadge = '<span class="status neutral">Situação pendente</span>';
+            if (media != null) {
+              if (media >= meta) {
+                gradeBadge = '<span class="status green">Satisfatório</span>';
+              } else if (media >= 4) {
+                gradeBadge = '<span class="status amber">Atenção</span>';
+              } else {
+                gradeBadge = '<span class="status danger">Em risco</span>';
+              }
+            }
+
+            const freqPct = freq != null ? freq : 0;
+            const barColor =
+              freq == null
+                ? "var(--puc-border)"
+                : freq < minFreq
+                  ? "var(--puc-danger)"
+                  : freq < minFreq + 5
+                    ? "var(--puc-warning)"
+                    : "var(--puc-success)";
+
+            const freqText =
+              freq == null
+                ? '<span style="color: var(--puc-muted);"><i class="icon icon-minus" aria-hidden="true"></i> Frequência não informada</span>'
+                : freq < minFreq
+                  ? `<span style="color: var(--puc-danger); font-weight: 600;"><i class="icon icon-alert-circle" aria-hidden="true"></i> Frequência abaixo do mínimo (${formatPercentBR(freq)})</span>`
+                  : freq < minFreq + 5
+                    ? `<span style="color: var(--puc-warning); font-weight: 600;"><i class="icon icon-alert-triangle" aria-hidden="true"></i> Atenção na frequência (${formatPercentBR(freq)})</span>`
+                    : `<span class="discipline-freq-ok"><i class="icon icon-circle-check" aria-hidden="true"></i> Frequência regular (${formatPercentBR(freq)})</span>`;
+
+            const hoursMeta =
+              plan.horasMinistradas != null
+                ? ` · ${plan.horasMinistradas}h${plan.horasPrevistas != null ? `/${plan.horasPrevistas}h` : ""} ministradas${plan.horasAusentes != null ? ` · ${plan.horasAusentes}h faltas` : ""}`
+                : "";
+            const profMeta = plan.professor ? `${plan.professor}${plan.turma ? ` · Turma ${plan.turma}` : ""} · ` : "";
+            const titleLabel = plan.codigo ? `${plan.codigo} — ${plan.nome}` : plan.nome;
+
+            return `
+          <article class="discipline-card">
+            <div class="discipline-card-top">
+              <div style="min-width: 0;">
+                <div class="discipline-title-row">
+                  <span class="discipline-dot" style="background: ${escapeHtml(plan.cor)};" aria-hidden="true"></span>
+                  <span class="discipline-name">${escapeHtml(titleLabel)}</span>
+                </div>
+                <p class="discipline-meta">${escapeHtml(profMeta)}${plan.avaliacoes.length} ${plan.avaliacoes.length === 1 ? "atividade" : "atividades"} (${gradedCount} com nota)${escapeHtml(hoursMeta)}</p>
+              </div>
+              <div class="discipline-side">
+                <strong class="discipline-grade">${formatDecimalBR(media)}</strong>
+                ${gradeBadge}
+              </div>
+            </div>
+            <div class="progress-track" title="Frequência atual: ${freq != null ? formatPercentBR(freq) : "não informada"} (mínimo exigido: ${minFreq}%)">
+              <div class="progress-fill" style="width: ${freqPct}%; background: ${barColor};"></div>
+              <div class="progress-marker" style="left: ${minFreq}%;" aria-hidden="true"></div>
+            </div>
+            <div class="discipline-footer">
+              ${freqText}
+              <span class="discipline-min-note">Mínimo: ${minFreq}%</span>
+            </div>
+          </article>`;
+          })
+          .join("");
+      }
+
+      function renderCalendar(visiblePlans) {
+        const allEvents = visiblePlans.flatMap((p) =>
+          p.avaliacoes.map((ev) => ({ ...ev, cor: p.cor }))
+        );
+        const datedEvents = allEvents.filter((ev) => Boolean(ev.data));
+        const undatedEvents = allEvents.filter((ev) => !ev.data);
+        const countDisc = visiblePlans.length;
+
+        document.getElementById("calendar-description").textContent =
+          `${datedEvents.length} ${datedEvents.length === 1 ? "avaliação com data" : "avaliações com data"} em ${countDisc} ${countDisc === 1 ? "plano de ensino cadastrado" : "planos de ensino cadastrados"}${undatedEvents.length ? ` (${undatedEvents.length} sem data definida)` : ""}.`;
+
+        document.getElementById("calendar-pill").textContent =
+          `${countDisc} ${countDisc === 1 ? "disciplina cadastrada" : "disciplinas cadastradas"}`;
+
+        const year = cursor.getFullYear();
+        const month = cursor.getMonth();
+        const activeMonthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+        document.getElementById("month-label").textContent = new Intl.DateTimeFormat("pt-BR", {
+          month: "long",
+          year: "numeric",
+        }).format(cursor);
+
+        // Quick month jump buttons for every month that has events
+        const monthCounts = new Map();
+        datedEvents.forEach((ev) => {
+          const key = ev.data.slice(0, 7);
+          monthCounts.set(key, (monthCounts.get(key) || 0) + 1);
+        });
+        const monthsEl = document.getElementById("calendar-months");
+        const sortedMonths = Array.from(monthCounts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+        if (sortedMonths.length) {
+          monthsEl.innerHTML = sortedMonths
+            .map(([key, count]) => {
+              const [my, mm] = key.split("-").map(Number);
+              const label = new Intl.DateTimeFormat("pt-BR", { month: "short", year: "numeric" }).format(
+                new Date(my, mm - 1, 1)
+              );
+              return `<button type="button" class="month-jump-btn ${key === activeMonthKey ? "active" : ""}" data-ym="${key}">${escapeHtml(label)} (${count})</button>`;
+            })
+            .join("");
+          monthsEl.querySelectorAll(".month-jump-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const [my, mm] = btn.dataset.ym.split("-").map(Number);
+              cursor = new Date(my, mm - 1, 1);
+              renderCalendar(getFilteredPlans());
+            });
+          });
+        } else {
+          monthsEl.innerHTML = "";
+        }
+
+        const firstDay = new Date(year, month, 1);
+        const startDate = new Date(year, month, 1 - firstDay.getDay());
+        const grid = document.getElementById("month-grid");
+
+        let html = "";
+        for (let i = 0; i < 42; i++) {
+          const day = new Date(startDate);
+          day.setDate(startDate.getDate() + i);
+          const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+          const sameMonth = day.getMonth() === month;
+          const isToday = day.toDateString() === today.toDateString();
+          const dayEvents = datedEvents.filter((ev) => ev.data === iso);
+
+          html += `
+            <div class="day ${sameMonth ? "" : "other-month"} ${isToday ? "today" : ""}">
+              <div class="day-number">
+                <span>${day.getDate()}</span>
+                ${dayEvents.length ? `<span class="day-count">${dayEvents.length}</span>` : ""}
+              </div>
+              ${dayEvents
+                .map((ev) => {
+                  const idx = datedEvents.indexOf(ev);
+                  return `<button type="button" class="event-chip" data-idx="${idx}" style="border-left-color: ${escapeHtml(ev.cor)};" title="${escapeHtml(ev.nome)}">
+                    <span>${escapeHtml(shortEventName(ev))}</span>
+                    <small>${ev.nota != null ? `Nota ${formatDecimalBR(ev.nota)} · ` : ""}${escapeHtml(formatWeight(ev.peso))}</small>
+                  </button>`;
+                })
+                .join("")}
+            </div>`;
+        }
+
+        grid.innerHTML = html;
+        grid.querySelectorAll(".event-chip").forEach((btn) => {
+          btn.addEventListener("click", () => openDetailModal(datedEvents[Number(btn.dataset.idx)]));
+        });
+
+        const legend = document.getElementById("calendar-legend");
+        const legendItems = visiblePlans
+          .map(
+            (plan) =>
+              `<span class="legend-item"><i class="legend-dot" style="background: ${escapeHtml(plan.cor)};"></i> ${escapeHtml(plan.nome)}</span>`
+          )
+          .join("");
+        legend.innerHTML = `${legendItems}<span class="legend-item"><i class="legend-dot" style="background: var(--puc-purple);"></i> Clique em uma avaliação para ver detalhes</span>`;
+
+        const undatedBox = document.getElementById("undated-box");
+        if (undatedEvents.length) {
+          undatedBox.style.display = "block";
+          undatedBox.innerHTML = `
+            <h4>Avaliações sem data definida no plano (${undatedEvents.length})</h4>
+            <ul class="undated-list">
+              ${undatedEvents
+                .map(
+                  (ev) =>
+                    `<li><strong>${escapeHtml(ev.disciplina)}</strong> — ${escapeHtml(ev.nome)} (${escapeHtml(formatWeight(ev.peso))})</li>`
+                )
+                .join("")}
+            </ul>`;
+        } else {
+          undatedBox.style.display = "none";
+          undatedBox.innerHTML = "";
+        }
+      }
+
+      function renderAll() {
+        const visiblePlans = getFilteredPlans();
+        renderSummary(visiblePlans);
+        renderCalendar(visiblePlans);
+      }
+
+      // Modal de detalhes
+      const detailModal = document.getElementById("detail-modal");
+
+      function openDetailModal(ev) {
+        if (!ev) return;
+        const nome = asText(ev.nome, "Avaliação");
+        document.getElementById("detail-title").textContent = nome;
+        document.getElementById("detail-discipline").textContent = asText(ev.disciplina, "Não informada");
+        document.getElementById("detail-ra").textContent =
+          asText(ev.ra, "") || (nome.match(/RA\d+|PjBL/i) || [])[0] || "Não informado";
+        document.getElementById("detail-date").textContent = ev.data ? formatDateBR(ev.data) : "Não informado";
+        const pesoNum = parseWeight(ev.peso);
+        document.getElementById("detail-weight").textContent =
+          pesoNum == null || pesoNum === 0
+            ? "Sem peso na nota (atividade formativa)"
+            : `${Math.round(pesoNum <= 1 ? pesoNum * 100 : pesoNum)}%`;
+        const notaNum = parseWeight(ev.nota);
+        document.getElementById("detail-grade").textContent =
+          notaNum == null ? "Ainda não lançada" : formatDecimalBR(notaNum);
+        detailModal.classList.add("open");
+      }
+
+      function closeModals() {
+        detailModal.classList.remove("open");
+      }
+
+      document.getElementById("close-detail").addEventListener("click", closeModals);
+      detailModal.addEventListener("click", (e) => {
+        if (e.target === detailModal) closeModals();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeModals();
+      });
+
+      // Calendar Navigation
+      document.getElementById("previous-month").addEventListener("click", () => {
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1);
+        renderCalendar(getFilteredPlans());
+      });
+
+      document.getElementById("next-month").addEventListener("click", () => {
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+        renderCalendar(getFilteredPlans());
+      });
+
+      document.getElementById("today-button").addEventListener("click", () => {
+        cursor = new Date(today.getFullYear(), today.getMonth(), 1);
+        renderCalendar(getFilteredPlans());
+      });
+
+      // Clear all disciplines
+      document.getElementById("clear-disciplines").addEventListener("click", () => {
+        plans = [];
+        savePlans(plans);
+        cursor = new Date(today.getFullYear(), today.getMonth(), 1);
+        renderAll();
+      });
+
+      // Search
+      document.getElementById("discipline-search").addEventListener("input", (e) => {
+        searchTerm = e.target.value;
+        renderAll();
+      });
+
+      // Sidebar Collapse & Mobile Drawer
+      const appShell = document.getElementById("app-shell");
+      const sidebar = document.getElementById("sidebar");
+      const backdrop = document.getElementById("mobile-backdrop");
+      const collapseIcon = document.getElementById("collapse-icon");
+
+      document.getElementById("collapse-sidebar").addEventListener("click", () => {
+        const collapsed = appShell.classList.toggle("sidebar-collapsed");
+        collapseIcon.className = collapsed ? "icon icon-chevron-right" : "icon icon-chevron-left";
+      });
+
+      function closeMobileMenu() {
+        sidebar.classList.remove("mobile-open");
+        backdrop.classList.remove("open");
+      }
+
+      document.getElementById("open-mobile-menu").addEventListener("click", () => {
+        sidebar.classList.add("mobile-open");
+        backdrop.classList.add("open");
+      });
+
+      document.getElementById("close-mobile-menu").addEventListener("click", closeMobileMenu);
+      backdrop.addEventListener("click", closeMobileMenu);
+      sidebar.querySelectorAll(".nav-item").forEach((link) => {
+        link.addEventListener("click", closeMobileMenu);
+      });
+
+      // GitHub Repository Import via Gemini
+      const STORAGE_GITHUB_REPO = "pucpr-github-repo";
+      const githubInput = document.getElementById("github-repo-url");
+      const savedRepo = localStorage.getItem(STORAGE_GITHUB_REPO);
+      if (savedRepo) githubInput.value = savedRepo;
+
+      document.getElementById("github-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const repoUrl = githubInput.value.trim();
+        if (!repoUrl) return;
+
+        const button = document.getElementById("submit-github");
+        const result = document.getElementById("github-result");
+
+        button.disabled = true;
+        button.innerHTML = "<span>Importando e analisando…</span>";
+        result.className = "result";
+        result.textContent = "Buscando PDFs no repositório do GitHub e analisando com o Gemini…";
+
+        try {
+          const response = await fetch("/api/analisar-github", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ repoUrl }),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(asText(data.detail, "Falha ao importar planos do GitHub."));
+          }
+
+          localStorage.setItem(STORAGE_GITHUB_REPO, repoUrl);
+
+          const imported = Array.isArray(data.planos) ? data.planos : [];
+          let totalAvaliacoes = 0;
+
+          for (const item of imported) {
+            const analise = item?.analise || {};
+            const fonte = asText(item?.fonte, "");
+            const nome = asText(analise.disciplina, fonte || "Disciplina sem nome");
+            const avaliacoes = (Array.isArray(analise.avaliacoes) ? analise.avaliacoes : [])
+              .flatMap((ev) => {
+                const rawDates = Array.isArray(ev?.datas) ? ev.datas : [];
+                if (rawDates.length > 1) {
+                  return rawDates.map((d) => sanitizeEvent({ ...ev, data: d }, nome));
+                }
+                return [sanitizeEvent(ev, nome)];
+              });
+
+            const uniqueAvaliacoes = dedupeEvents(avaliacoes);
+            totalAvaliacoes += uniqueAvaliacoes.length;
+            upsertPlan(plans, {
+              nome,
+              codigo: analise.codigo,
+              professor: analise.professor,
+              turma: analise.turma,
+              fonte,
+              cor: asText(analise.corBanner, "") || getDisciplineColor(nome, plans.length),
+              mediaParaAprovacao: analise.mediaParaAprovacao,
+              mediaAtual: analise.mediaAtual,
+              frequenciaAtual: analise.frequenciaAtual,
+              frequenciaMinima: analise.frequenciaMinima,
+              horasPrevistas: analise.horasPrevistas,
+              horasMinistradas: analise.horasMinistradas,
+              horasAusentes: analise.horasAusentes,
+              avaliacoes: uniqueAvaliacoes,
+            });
+          }
+
+          savePlans(plans);
+          pickInitialMonth();
+          renderAll();
+
+          const avisos = Array.isArray(data.avisos) && data.avisos.length
+            ? `\nAvisos: ${data.avisos.map((a) => asText(a, "")).filter(Boolean).join(" | ")}`
+            : "";
+
+          const comNotas = plans.filter((p) => computePlanAverage(p) != null).length;
+          const comFreq = plans.filter((p) => computePlanAttendance(p) != null).length;
+          result.className = "result success";
+          result.textContent = `${imported.length} disciplina(s) de ${asText(data.repositorio, repoUrl)} importada(s): ${comNotas} com notas, ${comFreq} com frequência e ${totalAvaliacoes} atividade(s) no calendário.${avisos}`;
+        } catch (err) {
+          result.className = "result error";
+          result.textContent = `Não foi possível concluir a importação: ${asText(err?.message ?? err, "Erro inesperado.")}`;
+        } finally {
+          button.disabled = false;
+          button.innerHTML = '<i class="icon icon-download" aria-hidden="true"></i><span>Importar do GitHub</span>';
+        }
+      });
+
+      pickInitialMonth();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "gestao-academica-pucpr",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "test": "node --test",
+    "check:encoding": "node -e \"const fs=require('fs'),path=require('path');const skip=new Set(['node_modules','dist','.git','saida']);const exts=new Set(['.md','.html','.ts','.js','.json','.css','.txt']);const re=/\\u00C3[\\u0080-\\u00BF]|\\u00C2[\\u0080-\\u00BF]|\\u00E2\\u20AC|\\uFFFD/;let errs=0;function walk(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){if(skip.has(e.name))continue;const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(exts.has(path.extname(e.name).toLowerCase())){const lines=fs.readFileSync(p,'utf8').split(/\\r?\\n/);lines.forEach((l,i)=>{if(re.test(l)){console.error(p+':'+(i+1)+': '+l.slice(0,100));errs++}})}}}walk('.');if(errs){console.error('Encontrados '+errs+' problemas de codificacao UTF-8.');process.exit(1)}console.log('UTF-8 OK: nenhum erro de codificacao encontrado.');\""
+  },
+  "dependencies": {"@google/genai": "^1.16.0", "dotenv": "^16.4.7", "express": "^5.1.0", "google-auth-library": "^9.15.1", "multer": "^2.0.2"},
+  "devDependencies": {"@types/express": "^5.0.3", "@types/multer": "^2.0.0", "@types/node": "^22.13.10", "tsx": "^4.19.3", "typescript": "^5.8.2"}
+}
